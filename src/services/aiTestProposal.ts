@@ -21,10 +21,10 @@ export function selectAiProposal(proposal: AiTestProposal, acceptedIds: string[]
   return { ...proposal, testCases: proposal.testCases.filter(item => ids.has(item.tempId)) };
 }
 
-export function aiCommitBody(proposal: AiTestProposal, acceptedIds: string[]): { accepted_test_case_temp_ids: string[] } | undefined {
+export function aiCommitBody(proposal: AiTestProposal, acceptedIds: string[]): { accepted_test_case_temp_ids: string[] } {
   const selected = selectAiProposal(proposal, acceptedIds).testCases;
   if (!selected.length) throw new Error('Accept at least one test case.');
-  return selected.length === proposal.testCases.length ? undefined : { accepted_test_case_temp_ids: selected.map(item => item.tempId) };
+  return { accepted_test_case_temp_ids: selected.map(item => item.tempId) };
 }
 
 export const aiCommitCountsSchema = z.object({ folders: z.number().int().nonnegative(), shared_steps: z.number().int().nonnegative(), test_cases: z.number().int().nonnegative() });

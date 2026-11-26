@@ -92,7 +92,7 @@ test('creates session, uploads attachments, sends keys and polls status', async 
   assert.deepEqual(JSON.parse(calls[1][2]), { filename: 'screen.png', content_type: 'image/png' });
   assert.deepEqual(JSON.parse(calls[2][2]), { content: 'content', attachment_keys: ['ai/key.png'] });
   assert.deepEqual(uploads, [['https://uploads.example/file', 'PUT', 'omit']]);
-  assert.deepEqual(result, { id: '11', status: 'failed', errorMessage: 'Worker failed', assistantMessage: null, proposal: null });
+  assert.deepEqual(result, { id: '11', status: 'failed', errorMessage: 'Worker failed', assistantMessage: null, proposal: null, committedTestCaseTempIds: [] });
   assert.ok(calls.every(([path]) => !path.includes('discover-worker/callback')));
 });
 
@@ -131,7 +131,7 @@ test('ready proposals accept null or missing step results', () => {
 
 test('acceptance filters exports and creates exact commit bodies', () => {
   const proposal = aiProposalSchema.parse(proposalFixture);
-  assert.equal(aiCommitBody(proposal, ['tc1', 'tc2']), undefined);
+  assert.deepEqual(aiCommitBody(proposal, ['tc1', 'tc2']), { accepted_test_case_temp_ids: ['tc1', 'tc2'] });
   assert.deepEqual(aiCommitBody(proposal, ['tc2']), { accepted_test_case_temp_ids: ['tc2'] });
   assert.throws(() => aiCommitBody(proposal, []));
   const downloaded = selectAiProposal(proposal, ['tc2']);
@@ -140,21 +140,36 @@ test('acceptance filters exports and creates exact commit bodies', () => {
   assert.equal(proposal.testCases.length, 2);
 });
 
-test('commit is the only insertion path and omits body only for all accepted', async () => {
+test('sessions expose committed test case ids, defaulting to none', () => {
+  const committed = adaptAiSession({ data: { session: { id: 11, status: 'ready', proposal: proposalFixture, committed_test_case_temp_ids: ['tc1'] } } });
+  assert.deepEqual(committed.committedTestCaseTempIds, ['tc1']);
+  const fresh = adaptAiSession({ data: { session: { id: 11, status: 'ready', proposal: proposalFixture } } });
+  assert.deepEqual(fresh.committedTestCaseTempIds, []);
+});
+
+test('commit always sends explicit ids and returns counts with committed ids', async () => {
   const calls = [];
+  const responses = [
+    { data: { counts: { folders: 1, shared_steps: 0, test_cases: 1 }, committed_test_case_temp_ids: ['tc1'] } },
+    { data: { counts: { folders: 0, shared_steps: 0, test_cases: 1 } } },
+    { data: { folders: 0, shared_steps: 0, test_cases: 1 } },
+  ];
   const api = createAiTestGenerationApi(async (path, options) => {
     calls.push([path, options]);
-    return { data: { counts: { folders: 1, shared_steps: 0, test_cases: 2 } } };
+    return responses[calls.length - 1];
   });
   const ready = adaptAiSession({ data: { session: { id: 11, status: 'ready', proposal: proposalFixture } } });
   const signal = new AbortController().signal;
-  const counts = await api.commit('475', ready, ['tc1', 'tc2'], signal);
-  assert.equal(counts.test_cases, 2);
+  const first = await api.commit('475', ready, ['tc1'], signal);
+  assert.deepEqual(first, { counts: { folders: 1, shared_steps: 0, test_cases: 1 }, committedTestCaseTempIds: ['tc1'] });
   assert.equal(calls[0][0], '/projects/475/ai-test-generation/sessions/11/commit');
   assert.equal(calls[0][1].method, 'POST');
-  assert.equal(calls[0][1].body, undefined);
-  await api.commit('475', ready, ['tc1'], signal);
-  assert.deepEqual(JSON.parse(calls[1][1].body), { accepted_test_case_temp_ids: ['tc1'] });
+  assert.deepEqual(JSON.parse(calls[0][1].body), { accepted_test_case_temp_ids: ['tc1'] });
+  const second = await api.commit('475', ready, ['tc1', 'tc2'], signal);
+  assert.deepEqual(second.committedTestCaseTempIds, []);
+  assert.deepEqual(JSON.parse(calls[1][1].body), { accepted_test_case_temp_ids: ['tc1', 'tc2'] });
+  const legacy = await api.commit('475', ready, ['tc2'], signal);
+  assert.deepEqual(legacy, { counts: { folders: 0, shared_steps: 0, test_cases: 1 }, committedTestCaseTempIds: [] });
   await assert.rejects(api.commit('475', { ...ready, status: 'processing' }, ['tc1'], signal));
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
 });

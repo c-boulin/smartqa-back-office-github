@@ -39,6 +39,15 @@ export function useAiTestGeneration(projectId: string | undefined, isOpen: boole
     refetchInterval: query => isAiTerminal(query.state.data?.status) || query.state.error || timedOut ? false : AI_POLL_INTERVAL,
   });
   const terminal = isAiTerminal(session.data?.status);
+  const wasOpenRef = useRef(isOpen);
+  const { refetch } = session;
+  const readyToRefresh = Boolean(deadline && session.data?.status === 'ready');
+
+  useEffect(() => {
+    const reopened = isOpen && !wasOpenRef.current;
+    wasOpenRef.current = isOpen;
+    if (reopened && readyToRefresh) void refetch({ cancelRefetch: false });
+  }, [isOpen, readyToRefresh, refetch]);
 
   useEffect(() => {
     if (!deadline || terminal) return;

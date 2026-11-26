@@ -75,7 +75,7 @@ const AiTestCaseDrawerContent: React.FC<AiTestCaseDrawerProps> = ({ onClose, isO
           <button type="button" data-mipqa="ai-testcase-close-button" aria-label="Close Generate Test Cases" onClick={onClose} className="rounded p-1 text-slate-600 hover:bg-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-pink-400 dark:text-slate-300 dark:hover:bg-slate-700"><X className="h-5 w-5" /></button>
         </header>
         {ready && generation.session?.proposal ? (
-          <AiTestProposalReview key={generation.session.id} proposal={generation.session.proposal} sentPrompt={sentPrompt} commit={generation.commit} onCommitted={onCommitted} onStartOver={startOver} />
+          <AiTestProposalReview key={generation.session.id} proposal={generation.session.proposal} initialAddedIds={generation.session.committedTestCaseTempIds} sentPrompt={sentPrompt} commit={generation.commit} onCommitted={onCommitted} onStartOver={startOver} />
         ) : (
           <form onSubmit={handleSend} data-mipqa="ai-testcase-composer" className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6 sm:p-8">
             <div className="flex flex-1 flex-col items-center justify-start pb-8 pt-8 text-center sm:pt-16">

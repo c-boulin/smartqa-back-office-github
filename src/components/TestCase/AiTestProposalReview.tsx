@@ -1,16 +1,23 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { Sparkles, X } from 'lucide-react';
+import { CheckCircle2, Sparkles, X } from 'lucide-react';
 import { AiCommitCounts, AiTestProposal } from '../../services/aiTestProposal';
+import { AiCommitResult } from '../../services/aiTestGenerationApi';
 import { aiPriorityLabel } from './aiTestCaseDraft';
 
 interface Props {
   proposal: AiTestProposal;
+  initialAddedIds: string[];
   sentPrompt: string;
-  commit: (ids: string[], signal: AbortSignal) => Promise<AiCommitCounts>;
+  commit: (ids: string[], signal: AbortSignal) => Promise<AiCommitResult>;
   onCommitted: (counts: AiCommitCounts) => void;
   onStartOver: () => void;
 }
+
+type InsertionOutcome = { conflict: true } | ({ conflict: false } & AiCommitResult);
+
+const isConflict = (error: unknown) => typeof error === 'object' && error !== null && 'status' in error && error.status === 409;
+const union = (current: string[], incoming: string[]) => Array.from(new Set([...current, ...incoming]));
 
 const PriorityBadge = ({ priority }: { priority: string | number | null | undefined }) => {
   const label = aiPriorityLabel(priority);
@@ -18,20 +25,34 @@ const PriorityBadge = ({ priority }: { priority: string | number | null | undefi
   return <span data-mipqa="ai-priority-badge" className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${color}`}>{label}</span>;
 };
 
-const AiTestProposalReview: React.FC<Props> = ({ proposal, sentPrompt, commit, onCommitted, onStartOver }) => {
-  const [addedIds, setAddedIds] = useState<string[]>([]);
+const AiTestProposalReview: React.FC<Props> = ({ proposal, initialAddedIds, sentPrompt, commit, onCommitted, onStartOver }) => {
+  const [addedIds, setAddedIds] = useState<string[]>(initialAddedIds);
   const [viewId, setViewId] = useState<string | null>(null);
   const lockedRef = useRef(false);
+  const committedKey = initialAddedIds.join('\u0000');
+  useEffect(() => {
+    const committed = committedKey ? committedKey.split('\u0000') : [];
+    if (committed.length) setAddedIds(previous => committed.every(id => previous.includes(id)) ? previous : union(previous, committed));
+  }, [committedKey]);
   const remainingIds = proposal.testCases.filter(item => !addedIds.includes(item.tempId)).map(item => item.tempId);
+  const allAdded = proposal.testCases.length > 0 && !remainingIds.length;
   const viewed = proposal.testCases.find(item => item.tempId === viewId);
   const scenarios = proposal.testCases.reduce((sum, item) => sum + item.stepResults.length, 0);
   const insertion = useMutation({
     retry: false,
-    mutationFn: (ids: string[]) => commit(ids, new AbortController().signal),
-    onSuccess: (counts, ids) => {
-      setAddedIds(previous => [...previous, ...ids]);
+    mutationFn: async (ids: string[]): Promise<InsertionOutcome> => {
+      try {
+        return { conflict: false, ...await commit(ids, new AbortController().signal) };
+      } catch (error) {
+        if (isConflict(error)) return { conflict: true };
+        throw error;
+      }
+    },
+    onSuccess: (outcome, ids) => {
       lockedRef.current = false;
-      onCommitted(counts);
+      if (outcome.conflict) { setAddedIds(previous => union(previous, ids)); return; }
+      setAddedIds(previous => union(previous, outcome.committedTestCaseTempIds.length ? outcome.committedTestCaseTempIds : ids));
+      onCommitted(outcome.counts);
     },
     onError: () => { lockedRef.current = false; },
   });
@@ -64,6 +85,7 @@ const AiTestProposalReview: React.FC<Props> = ({ proposal, sentPrompt, commit, o
           </div>
           {insertion.isError && <p role="alert" data-mipqa="ai-commit-error" className="text-sm text-red-700 dark:text-red-300">Could not add the test cases. Please try again.</p>}
           {insertion.isPending && <p role="status" className="text-sm text-slate-600 dark:text-slate-300">Adding test cases to your project…</p>}
+          {allAdded && !insertion.isPending && <p role="status" data-mipqa="ai-all-added-message" className="flex items-center gap-2 text-sm font-medium text-green-700 dark:text-green-400"><CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />All test cases have been added to your repository.</p>}
         </div>
         {viewed && <aside id="ai-testcase-detail" aria-labelledby="ai-detail-heading" data-mipqa="ai-testcase-detail-panel" className="w-full shrink-0 space-y-6 border-t border-slate-200 p-6 dark:border-slate-700 lg:w-[360px] lg:border-l lg:border-t-0">
           <div className="flex items-center justify-between"><h3 id="ai-detail-heading" className="text-xs font-semibold tracking-wide">TEST CASE DETAIL</h3><button type="button" data-mipqa="ai-detail-close-button" aria-label="Close test case details" onClick={() => setViewId(null)} className="rounded p-1 hover:bg-slate-200 dark:hover:bg-slate-800"><X className="h-4 w-4" /></button></div>
