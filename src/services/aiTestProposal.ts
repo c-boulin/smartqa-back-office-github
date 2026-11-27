@@ -27,15 +27,35 @@ export function selectAiProposal(proposal: AiTestProposal, acceptedIds: string[]
   return { ...proposal, testCases: proposal.testCases.filter(item => ids.has(item.tempId)) };
 }
 
-export interface AiCommitOptions {
-  targetFolderId?: string | null;
+export interface AiTestCaseOverride {
+  title: string;
+  description: string;
+  priority: number;
+  tags: string[];
 }
 
-export function aiCommitBody(proposal: AiTestProposal, acceptedIds: string[], options: AiCommitOptions = {}): { accepted_test_case_temp_ids: string[]; target_folder_id?: number } {
+export interface AiCommitOptions {
+  targetFolderId?: string | null;
+  overrides?: Record<string, AiTestCaseOverride>;
+}
+
+interface AiCommitBody {
+  accepted_test_case_temp_ids: string[];
+  target_folder_id?: number;
+  test_case_overrides?: Record<string, AiTestCaseOverride>;
+}
+
+export function aiCommitBody(proposal: AiTestProposal, acceptedIds: string[], options: AiCommitOptions = {}): AiCommitBody {
   const selected = selectAiProposal(proposal, acceptedIds).testCases;
   if (!selected.length) throw new Error('Accept at least one test case.');
-  const body = { accepted_test_case_temp_ids: selected.map(item => item.tempId) };
-  return options.targetFolderId ? { ...body, target_folder_id: Number(options.targetFolderId) } : body;
+  const body: AiCommitBody = { accepted_test_case_temp_ids: selected.map(item => item.tempId) };
+  if (options.targetFolderId) body.target_folder_id = Number(options.targetFolderId);
+  const overrides = Object.fromEntries(selected.flatMap(item => {
+    const override = options.overrides?.[item.tempId];
+    return override ? [[item.tempId, override]] : [];
+  }));
+  if (Object.keys(overrides).length) body.test_case_overrides = overrides;
+  return body;
 }
 
 export const aiCommitCountsSchema = z.object({ folders: z.number().int().nonnegative(), shared_steps: z.number().int().nonnegative(), test_cases: z.number().int().nonnegative() });

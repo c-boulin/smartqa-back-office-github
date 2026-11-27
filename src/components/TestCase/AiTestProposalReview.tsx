@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { CheckCircle2, Sparkles, X } from 'lucide-react';
-import { AiCommitCounts, AiCommitOptions, AiTestProposal } from '../../services/aiTestProposal';
+import { CheckCircle2, Pencil, Sparkles, X } from 'lucide-react';
+import { AiCommitCounts, AiCommitOptions, AiTestCaseOverride, AiTestProposal } from '../../services/aiTestProposal';
 import { AiCommitResult } from '../../services/aiTestGenerationApi';
-import { AiFolderOption, aiPriorityLabel, buildAiStepSequence, pluralize, stepsAndResultsLabel } from './aiTestCaseDraft';
+import { AiFolderOption, aiPriorityLabel, aiPriorityValue, buildAiStepSequence, pluralize, stepsAndResultsLabel } from './aiTestCaseDraft';
 import AiProposalStepSequence from './AiProposalStepSequence';
+import AiTestCaseEditForm from './AiTestCaseEditForm';
 
 interface Props {
   proposal: AiTestProposal;
@@ -19,22 +20,38 @@ interface Props {
   onTargetFolderMissing: () => void;
 }
 
+type AiProposedTestCase = AiTestProposal['testCases'][number];
 type InsertionOutcome = { kind: 'conflict' } | { kind: 'missingFolder' } | ({ kind: 'committed' } & AiCommitResult);
 
 const MISSING_FOLDER_MESSAGE = 'The selected folder no longer exists. Please choose another destination.';
 const hasStatus = (error: unknown, status: number) => typeof error === 'object' && error !== null && 'status' in error && error.status === status;
 const union = (current: string[], incoming: string[]) => Array.from(new Set([...current, ...incoming]));
 
+const PRIORITY_COLORS: Record<string, string> = {
+  Critical: 'bg-red-100 text-red-800 dark:bg-red-500/15 dark:text-red-300',
+  High: 'bg-orange-100 text-orange-800 dark:bg-orange-500/15 dark:text-orange-300',
+  Medium: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300',
+  Low: 'bg-green-100 text-green-800 dark:bg-green-500/15 dark:text-green-300',
+};
+
 const PriorityBadge = ({ priority }: { priority: string | number | null | undefined }) => {
   const label = aiPriorityLabel(priority);
-  const color = label === 'High' ? 'bg-orange-100 text-orange-800 dark:bg-orange-500/15 dark:text-orange-300' : label === 'Low' ? 'bg-green-100 text-green-800 dark:bg-green-500/15 dark:text-green-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300';
-  return <span data-mipqa="ai-priority-badge" className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${color}`}>{label}</span>;
+  return <span data-mipqa="ai-priority-badge" className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${PRIORITY_COLORS[label]}`}>{label}</span>;
 };
+
+const originalValues = (item: AiProposedTestCase): AiTestCaseOverride => ({
+  title: item.title,
+  description: item.description ?? '',
+  priority: aiPriorityValue(item.priority),
+  tags: item.tags ?? [],
+});
 
 const AiTestProposalReview: React.FC<Props> = ({ proposal, initialAddedIds, sentPrompt, commit, onCommitted, onStartOver, folderOptions, targetFolderId, onTargetFolderChange, onTargetFolderMissing }) => {
   const [addedIds, setAddedIds] = useState<string[]>(initialAddedIds);
   const [viewId, setViewId] = useState<string | null>(null);
   const [folderError, setFolderError] = useState(false);
+  const [overrides, setOverrides] = useState<Record<string, AiTestCaseOverride>>({});
+  const [editingId, setEditingId] = useState<string | null>(null);
   const lockedRef = useRef(false);
   const committedKey = initialAddedIds.join('\u0000');
   useEffect(() => {
@@ -44,13 +61,15 @@ const AiTestProposalReview: React.FC<Props> = ({ proposal, initialAddedIds, sent
   const remainingIds = proposal.testCases.filter(item => !addedIds.includes(item.tempId)).map(item => item.tempId);
   const allAdded = proposal.testCases.length > 0 && !remainingIds.length;
   const viewed = proposal.testCases.find(item => item.tempId === viewId);
+  const valuesOf = (item: AiProposedTestCase) => overrides[item.tempId] ?? originalValues(item);
+  const viewedValues = viewed ? valuesOf(viewed) : null;
   const sharedSteps = proposal.sharedSteps;
   const testCaseCount = proposal.testCases.length;
   const insertion = useMutation({
     retry: false,
-    mutationFn: async ({ ids, folderId }: { ids: string[]; folderId: string }): Promise<InsertionOutcome> => {
+    mutationFn: async ({ ids, folderId, edits }: { ids: string[]; folderId: string; edits: Record<string, AiTestCaseOverride> }): Promise<InsertionOutcome> => {
       try {
-        return { kind: 'committed', ...await commit(ids, new AbortController().signal, { targetFolderId: folderId }) };
+        return { kind: 'committed', ...await commit(ids, new AbortController().signal, { targetFolderId: folderId, overrides: edits }) };
       } catch (error) {
         if (hasStatus(error, 409)) return { kind: 'conflict' };
         if (folderId && hasStatus(error, 422)) return { kind: 'missingFolder' };
@@ -76,7 +95,7 @@ const AiTestProposalReview: React.FC<Props> = ({ proposal, initialAddedIds, sent
     if (lockedRef.current || !pending.length) return;
     lockedRef.current = true;
     setFolderError(false);
-    insertion.mutate({ ids: pending, folderId: targetFolderId });
+    insertion.mutate({ ids: pending, folderId: targetFolderId, edits: overrides });
   };
   const aiFolderNames = proposal.folders.map(folder => folder.name).join(', ');
 
@@ -99,11 +118,17 @@ const AiTestProposalReview: React.FC<Props> = ({ proposal, initialAddedIds, sent
               <thead className="text-xs text-slate-500 dark:text-slate-400"><tr><th scope="col" className="px-4 py-4 font-medium">NAME</th><th scope="col" className="px-3 py-4 font-medium">PRIORITY</th><th scope="col" className="px-3 py-4"><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>{proposal.testCases.map(item => {
                 const added = addedIds.includes(item.tempId);
-                return <tr key={item.tempId} data-mipqa="ai-proposed-testcase-row" className={`border-t border-slate-200 dark:border-slate-700 ${viewId === item.tempId ? 'bg-cyan-50 dark:bg-cyan-900/25' : ''}`}>
-                  <td className="min-w-32 break-words px-4 py-4 font-medium">{item.title}</td>
-                  <td className="px-3 py-4"><PriorityBadge priority={item.priority} /></td>
-                  <td className="px-3 py-4"><div className="flex justify-end gap-4"><button type="button" data-mipqa="ai-testcase-view-button" aria-label={`View ${item.title}`} aria-expanded={viewId === item.tempId} aria-controls="ai-testcase-detail" onClick={() => setViewId(item.tempId)} className="rounded px-1 py-1 text-xs hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-500">View</button><button type="button" data-mipqa="ai-testcase-add-button" aria-label={`Add ${item.title}`} disabled={added || insertion.isPending} onClick={() => add([item.tempId])} className="rounded px-1 py-1 text-xs font-medium text-pink-700 hover:underline disabled:opacity-50 dark:text-pink-400">{added ? 'Added' : 'Add'}</button></div></td>
-                </tr>;
+                const values = valuesOf(item);
+                const editing = editingId === item.tempId && !added;
+                return <React.Fragment key={item.tempId}><tr data-mipqa="ai-proposed-testcase-row" className={`border-t border-slate-200 dark:border-slate-700 ${viewId === item.tempId ? 'bg-cyan-50 dark:bg-cyan-900/25' : ''}`}>
+                  <td className="min-w-32 break-words px-4 py-4 font-medium">{values.title}</td>
+                  <td className="px-3 py-4"><PriorityBadge priority={values.priority} /></td>
+                  <td className="px-3 py-4"><div className="flex justify-end gap-4"><button type="button" data-mipqa="ai-testcase-view-button" aria-label={`View ${values.title}`} aria-expanded={viewId === item.tempId} aria-controls="ai-testcase-detail" onClick={() => setViewId(item.tempId)} className="rounded px-1 py-1 text-xs hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-500">View</button><button type="button" data-mipqa="ai-testcase-edit-button" aria-label={`Edit ${values.title}`} aria-expanded={editing} aria-controls={`ai-edit-${item.tempId}`} disabled={added || insertion.isPending} onClick={() => setEditingId(editing ? null : item.tempId)} className="inline-flex items-center gap-1 rounded px-1 py-1 text-xs hover:underline disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-500"><Pencil className="h-3.5 w-3.5" aria-hidden="true" />Edit</button><button type="button" data-mipqa="ai-testcase-add-button" aria-label={`Add ${values.title}`} disabled={added || insertion.isPending} onClick={() => add([item.tempId])} className="rounded px-1 py-1 text-xs font-medium text-pink-700 hover:underline disabled:opacity-50 dark:text-pink-400">{added ? 'Added' : 'Add'}</button></div></td>
+                </tr>
+                {editing && <tr id={`ai-edit-${item.tempId}`} data-mipqa="ai-testcase-edit-row"><td colSpan={3} className="px-4 pb-4">
+                  <AiTestCaseEditForm initial={values} onCancel={() => setEditingId(null)} onSave={override => { setOverrides(previous => ({ ...previous, [item.tempId]: override })); setEditingId(null); }} />
+                </td></tr>}
+                </React.Fragment>;
               })}</tbody>
             </table>
             {!proposal.testCases.length && <p className="p-6 text-sm text-slate-600 dark:text-slate-300">No test cases were generated.</p>}
@@ -124,12 +149,13 @@ const AiTestProposalReview: React.FC<Props> = ({ proposal, initialAddedIds, sent
           {insertion.isPending && <p role="status" className="text-sm text-slate-600 dark:text-slate-300">Adding test cases to your project…</p>}
           {allAdded && !insertion.isPending && <p role="status" data-mipqa="ai-all-added-message" className="flex items-center gap-2 text-sm font-medium text-green-700 dark:text-green-400"><CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />All test cases have been added to your repository.</p>}
         </div>
-        {viewed && <aside id="ai-testcase-detail" aria-labelledby="ai-detail-heading" data-mipqa="ai-testcase-detail-panel" className="w-full shrink-0 space-y-6 border-t border-slate-200 p-6 dark:border-slate-700 lg:w-[360px] lg:border-l lg:border-t-0">
+        {viewed && viewedValues && <aside id="ai-testcase-detail" aria-labelledby="ai-detail-heading" data-mipqa="ai-testcase-detail-panel" className="w-full shrink-0 space-y-6 border-t border-slate-200 p-6 dark:border-slate-700 lg:w-[360px] lg:border-l lg:border-t-0">
           <div className="flex items-center justify-between"><h3 id="ai-detail-heading" className="text-xs font-semibold tracking-wide">TEST CASE DETAIL</h3><button type="button" data-mipqa="ai-detail-close-button" aria-label="Close test case details" onClick={() => setViewId(null)} className="rounded p-1 hover:bg-slate-200 dark:hover:bg-slate-800"><X className="h-4 w-4" /></button></div>
-          <h4 className="break-words text-xl font-semibold leading-tight">{viewed.title}</h4>
-          <div className="grid grid-cols-2 gap-4 text-sm"><div><p className="mb-2">Priority</p><PriorityBadge priority={viewed.priority} /></div><div><p className="mb-2">State</p><span data-mipqa="ai-detail-state-badge" className="rounded-full bg-orange-100 px-2 py-1 text-xs text-orange-800 dark:bg-orange-500/15 dark:text-orange-300">Draft</span></div></div>
+          <h4 className="break-words text-xl font-semibold leading-tight">{viewedValues.title}</h4>
+          <div className="grid grid-cols-2 gap-4 text-sm"><div><p className="mb-2">Priority</p><PriorityBadge priority={viewedValues.priority} /></div><div><p className="mb-2">State</p><span data-mipqa="ai-detail-state-badge" className="rounded-full bg-orange-100 px-2 py-1 text-xs text-orange-800 dark:bg-orange-500/15 dark:text-orange-300">Draft</span></div></div>
           <div className="text-sm"><p className="mb-2">Type of test case</p><span className="rounded-full bg-cyan-100 px-2 py-1 text-xs text-cyan-800 dark:bg-cyan-500/15 dark:text-cyan-300">Functional</span></div>
-          <div className="space-y-2 text-sm leading-relaxed"><h5 className="font-semibold">Description</h5><p className="whitespace-pre-wrap break-words text-slate-600 dark:text-slate-300">{viewed.description || 'No description provided.'}</p></div>
+          <div className="space-y-2 text-sm leading-relaxed"><h5 className="font-semibold">Description</h5><p className="whitespace-pre-wrap break-words text-slate-600 dark:text-slate-300">{viewedValues.description || 'No description provided.'}</p></div>
+          <div className="space-y-2 text-sm leading-relaxed"><h5 className="font-semibold">Tags</h5>{viewedValues.tags.length ? <div data-mipqa="ai-detail-tags" className="flex flex-wrap gap-2">{viewedValues.tags.map(tag => <span key={tag} className="rounded-full bg-purple-500/15 px-2.5 py-0.5 text-xs font-medium text-purple-800 dark:text-purple-200">{tag}</span>)}</div> : <p className="text-slate-600 dark:text-slate-300">No tags</p>}</div>
           <div className="space-y-2 text-sm leading-relaxed"><h5 className="font-semibold">Preconditions</h5><p className="whitespace-pre-wrap break-words text-slate-600 dark:text-slate-300">{viewed.preconditions || 'None'}</p></div>
           <div className="space-y-3 text-sm leading-relaxed"><h5 className="font-semibold">Steps</h5><AiProposalStepSequence sequence={buildAiStepSequence(viewed, sharedSteps)} /></div>
           <div className="flex justify-end border-t border-slate-200 pt-4 dark:border-slate-700"><button type="button" data-mipqa="ai-detail-add-button" disabled={insertion.isPending || addedIds.includes(viewed.tempId)} onClick={() => add([viewed.tempId])} className="rounded-lg border border-cyan-600 px-5 py-2 text-sm font-medium text-cyan-800 hover:bg-cyan-50 disabled:opacity-50 dark:text-cyan-300 dark:hover:bg-cyan-950">{addedIds.includes(viewed.tempId) ? 'Added' : 'Add Test Case'}</button></div>

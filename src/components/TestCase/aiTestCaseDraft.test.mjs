@@ -11,7 +11,7 @@ async function load(path, name) {
   writeFileSync(output, ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText.replace("'./aiTestProposal'", "'./proposal.mjs'"));
   return import(output.href);
 }
-const { validateAiFiles, validateAiDraft, buildAiDraftText, aiPriorityLabel, pluralize, stepsAndResultsLabel, buildAiStepSequence, applyAiExamplePrompt, AI_EXAMPLE_PROMPTS, flattenAiFolderOptions, resolveAiTargetFolder, AI_DEVICES, MAX_AI_FILE_BYTES } = await load('./aiTestCaseDraft.ts', 'draft.mjs');
+const { validateAiFiles, validateAiDraft, buildAiDraftText, aiPriorityLabel, aiPriorityValue, normalizeTags, AI_PRIORITY_OPTIONS, pluralize, stepsAndResultsLabel, buildAiStepSequence, applyAiExamplePrompt, AI_EXAMPLE_PROMPTS, flattenAiFolderOptions, resolveAiTargetFolder, AI_DEVICES, MAX_AI_FILE_BYTES } = await load('./aiTestCaseDraft.ts', 'draft.mjs');
 const { aiProposalSchema, aiCommitBody, selectAiProposal } = await load('../../services/aiTestProposal.ts', 'proposal.mjs');
 const { createAiTestGenerationApi, adaptAiSession, isAiTerminal } = await load('../../services/aiTestGenerationApi.ts', 'api.mjs');
 
@@ -42,7 +42,8 @@ test('uses a valid project URL for text-only generation', () => {
 
 test('maps numeric and textual priorities to mock badges', () => {
   assert.equal(aiPriorityLabel(1), 'Medium');
-  assert.equal(aiPriorityLabel(2), 'High');
+  assert.equal(aiPriorityLabel(2), 'Critical');
+  assert.equal(aiPriorityLabel('critical'), 'Critical');
   assert.equal(aiPriorityLabel(3), 'High');
   assert.equal(aiPriorityLabel(4), 'Low');
   assert.equal(aiPriorityLabel('HIGH'), 'High');
@@ -269,6 +270,54 @@ test('commit forwards the chosen target folder', async () => {
   await api.commit('475', ready, ['tc1'], signal, { targetFolderId: '7' });
   await api.commit('475', ready, ['tc2'], signal, { targetFolderId: '' });
   assert.deepEqual(bodies, [{ accepted_test_case_temp_ids: ['tc1'], target_folder_id: 7 }, { accepted_test_case_temp_ids: ['tc2'] }]);
+});
+
+test('priority values follow SmartQA numbering and edit order', () => {
+  assert.deepEqual(AI_PRIORITY_OPTIONS.map(option => [option.label, option.value]), [['Critical', 2], ['High', 3], ['Medium', 1], ['Low', 4]]);
+  assert.equal(aiPriorityValue('critical'), 2);
+  assert.equal(aiPriorityValue('High'), 3);
+  assert.equal(aiPriorityValue(4), 4);
+  assert.equal(aiPriorityValue('3'), 3);
+  assert.equal(aiPriorityValue('urgent'), 1);
+  assert.equal(aiPriorityValue(null), 1);
+  assert.equal(aiPriorityValue(undefined), 1);
+});
+
+test('tags are trimmed, deduplicated and stripped of empty values', () => {
+  assert.deepEqual(normalizeTags([' home ', 'UI', '', '   ', 'home', 'UI', 'ui']), ['home', 'UI', 'ui']);
+  assert.deepEqual(normalizeTags([]), []);
+});
+
+test('commit bodies include overrides only for accepted, edited test cases', () => {
+  const proposal = aiProposalSchema.parse(proposalFixture);
+  const overrides = {
+    tc1: { title: 'Home page Unlogged v2', description: '', priority: 3, tags: ['home', 'UI'] },
+    tc2: { title: 'Other', description: 'Changed', priority: 2, tags: [] },
+    missing: { title: 'Ghost', description: '', priority: 1, tags: [] },
+  };
+  assert.deepEqual(aiCommitBody(proposal, ['tc1'], { overrides }), {
+    accepted_test_case_temp_ids: ['tc1'],
+    test_case_overrides: { tc1: { title: 'Home page Unlogged v2', description: '', priority: 3, tags: ['home', 'UI'] } },
+  });
+  assert.deepEqual(aiCommitBody(proposal, ['tc2'], { overrides: { tc1: overrides.tc1 } }), { accepted_test_case_temp_ids: ['tc2'] });
+  assert.deepEqual(aiCommitBody(proposal, ['tc1'], { overrides: {} }), { accepted_test_case_temp_ids: ['tc1'] });
+  assert.deepEqual(aiCommitBody(proposal, ['tc1', 'tc2'], { targetFolderId: '9', overrides: { tc2: overrides.tc2 } }), {
+    accepted_test_case_temp_ids: ['tc1', 'tc2'],
+    target_folder_id: 9,
+    test_case_overrides: { tc2: overrides.tc2 },
+  });
+});
+
+test('commit forwards test case overrides in the request body', async () => {
+  const bodies = [];
+  const api = createAiTestGenerationApi(async (_path, options) => {
+    bodies.push(JSON.parse(options.body));
+    return { data: { folders: 0, shared_steps: 0, test_cases: 1 } };
+  });
+  const ready = adaptAiSession({ data: { session: { id: 11, status: 'ready', proposal: proposalFixture } } });
+  const override = { title: 'Renamed', description: '', priority: 3, tags: ['UI'] };
+  await api.commit('475', ready, ['tc1'], new AbortController().signal, { overrides: { tc1: override, tc2: override } });
+  assert.deepEqual(bodies, [{ accepted_test_case_temp_ids: ['tc1'], test_case_overrides: { tc1: override } }]);
 });
 
 test('folder options flatten depth-first with indentation', () => {

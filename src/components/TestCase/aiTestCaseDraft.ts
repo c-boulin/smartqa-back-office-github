@@ -55,10 +55,34 @@ export function validateAiDraft(prompt: string, fileCount: number, projectUrl?: 
   return 'Include a valid https:// URL in your prompt or attach an image.';
 }
 
-export function aiPriorityLabel(priority: string | number | null | undefined): 'High' | 'Medium' | 'Low' {
-  if (priority === 2 || priority === 3 || ['high', 'critical'].includes(String(priority).toLowerCase())) return 'High';
-  if (priority === 4 || String(priority).toLowerCase() === 'low') return 'Low';
-  return 'Medium';
+export type AiPriorityLabel = 'Critical' | 'High' | 'Medium' | 'Low';
+export type AiPriorityValue = 1 | 2 | 3 | 4;
+
+export const AI_PRIORITY_OPTIONS: { value: AiPriorityValue; label: AiPriorityLabel }[] = [
+  { value: 2, label: 'Critical' },
+  { value: 3, label: 'High' },
+  { value: 1, label: 'Medium' },
+  { value: 4, label: 'Low' },
+];
+
+export function aiPriorityValue(priority: string | number | null | undefined): AiPriorityValue {
+  const text = String(priority ?? '').trim().toLowerCase();
+  const match = AI_PRIORITY_OPTIONS.find(option => option.value === Number(text) || option.label.toLowerCase() === text);
+  return match?.value ?? 1;
+}
+
+export function aiPriorityLabel(priority: string | number | null | undefined): AiPriorityLabel {
+  const value = aiPriorityValue(priority);
+  return AI_PRIORITY_OPTIONS.find(option => option.value === value)?.label ?? 'Medium';
+}
+
+export function normalizeTags(tags: string[]): string[] {
+  const result: string[] = [];
+  for (const tag of tags) {
+    const trimmed = tag.trim();
+    if (trimmed && !result.includes(trimmed)) result.push(trimmed);
+  }
+  return result;
 }
 
 export function buildAiDraftText(prompt: string, device: string, baseUrl: string, mode?: AiPromptMode | null): string {
