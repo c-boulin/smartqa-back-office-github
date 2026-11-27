@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { CheckCircle2, Sparkles, X } from 'lucide-react';
 import { AiCommitCounts, AiTestProposal } from '../../services/aiTestProposal';
 import { AiCommitResult } from '../../services/aiTestGenerationApi';
-import { aiPriorityLabel } from './aiTestCaseDraft';
+import { aiPriorityLabel, pluralize, stepsAndResultsLabel } from './aiTestCaseDraft';
 
 interface Props {
   proposal: AiTestProposal;
@@ -37,7 +37,8 @@ const AiTestProposalReview: React.FC<Props> = ({ proposal, initialAddedIds, sent
   const remainingIds = proposal.testCases.filter(item => !addedIds.includes(item.tempId)).map(item => item.tempId);
   const allAdded = proposal.testCases.length > 0 && !remainingIds.length;
   const viewed = proposal.testCases.find(item => item.tempId === viewId);
-  const scenarios = proposal.testCases.reduce((sum, item) => sum + item.stepResults.length, 0);
+  const sharedSteps = proposal.sharedSteps;
+  const testCaseCount = proposal.testCases.length;
   const insertion = useMutation({
     retry: false,
     mutationFn: async (ids: string[]): Promise<InsertionOutcome> => {
@@ -68,7 +69,8 @@ const AiTestProposalReview: React.FC<Props> = ({ proposal, initialAddedIds, sent
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row">
         <div className="min-w-0 flex-1 space-y-8 p-6 sm:p-8">
           <div className="flex justify-end"><p data-mipqa="ai-sent-prompt-bubble" className="max-w-[85%] whitespace-pre-wrap break-words rounded-lg bg-slate-200 px-5 py-4 text-sm leading-relaxed dark:bg-slate-700">{sentPrompt}</p></div>
-          <div className="flex items-start gap-3 pt-4 text-sm leading-relaxed"><Sparkles className="mt-1 h-4 w-4 shrink-0 text-pink-600 dark:text-pink-400" /><p data-mipqa="ai-generated-summary">We have generated <strong>{proposal.testCases.length} test cases</strong> across {scenarios} scenarios, you can generate results once you have saved these test cases to your repository.</p></div>
+          <div className="flex items-start gap-3 pt-4 text-sm leading-relaxed"><Sparkles className="mt-1 h-4 w-4 shrink-0 text-pink-600 dark:text-pink-400" /><p data-mipqa="ai-generated-summary">We have generated <strong>{pluralize(testCaseCount, 'Test Case')}</strong>{sharedSteps.length > 0 && <> and <strong>{pluralize(sharedSteps.length, 'Shared Step')}</strong></>} across {pluralize(testCaseCount, 'scenario')}. You can generate results once you have saved these test cases to your repository.</p></div>
+          <div data-mipqa="ai-generated-testcases-heading" className="flex flex-wrap items-baseline gap-x-2 gap-y-1"><h3 className="text-base font-semibold leading-tight">Generated Test Cases ({testCaseCount})</h3><p className="text-sm text-slate-500 dark:text-slate-400">– The following are the Test Cases created for this scope.</p></div>
           <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
             <table data-mipqa="ai-proposal-table" className="w-full text-left text-sm">
               <thead className="text-xs text-slate-500 dark:text-slate-400"><tr><th scope="col" className="px-4 py-4 font-medium">NAME</th><th scope="col" className="px-3 py-4 font-medium">PRIORITY</th><th scope="col" className="px-3 py-4"><span className="sr-only">Actions</span></th></tr></thead>
@@ -83,6 +85,18 @@ const AiTestProposalReview: React.FC<Props> = ({ proposal, initialAddedIds, sent
             </table>
             {!proposal.testCases.length && <p className="p-6 text-sm text-slate-600 dark:text-slate-300">No test cases were generated.</p>}
           </div>
+          {sharedSteps.length > 0 && <div data-mipqa="ai-shared-steps-section" className="space-y-4">
+            <div data-mipqa="ai-generated-shared-steps-heading" className="flex flex-wrap items-baseline gap-x-2 gap-y-1"><h3 className="text-base font-semibold leading-tight">Generated Shared Steps ({sharedSteps.length})</h3><p className="text-sm text-slate-500 dark:text-slate-400">– Reusable steps referenced by the test cases above.</p></div>
+            <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
+              <table data-mipqa="ai-shared-steps-table" className="w-full text-left text-sm">
+                <thead className="text-xs text-slate-500 dark:text-slate-400"><tr><th scope="col" className="px-4 py-3 font-medium">NAME</th><th scope="col" className="px-3 py-3 font-medium">STEPS</th></tr></thead>
+                <tbody>{sharedSteps.map(item => <tr key={item.tempId} data-mipqa="ai-proposed-shared-step-row" className="border-t border-slate-200 dark:border-slate-700">
+                  <td className="min-w-32 px-4 py-3"><div className="flex flex-wrap items-center gap-2"><span className="break-words font-medium">{item.title}</span><span data-mipqa="ai-shared-step-pill" className="inline-flex rounded-full bg-purple-500/15 px-2 py-0.5 text-xs font-medium text-purple-700 dark:text-purple-300">Shared Step</span></div></td>
+                  <td className="whitespace-nowrap px-3 py-3 text-slate-600 dark:text-slate-300">{stepsAndResultsLabel(item.steps.length)}</td>
+                </tr>)}</tbody>
+              </table>
+            </div>
+          </div>}
           {insertion.isError && <p role="alert" data-mipqa="ai-commit-error" className="text-sm text-red-700 dark:text-red-300">Could not add the test cases. Please try again.</p>}
           {insertion.isPending && <p role="status" className="text-sm text-slate-600 dark:text-slate-300">Adding test cases to your project…</p>}
           {allAdded && !insertion.isPending && <p role="status" data-mipqa="ai-all-added-message" className="flex items-center gap-2 text-sm font-medium text-green-700 dark:text-green-400"><CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />All test cases have been added to your repository.</p>}
@@ -100,7 +114,7 @@ const AiTestProposalReview: React.FC<Props> = ({ proposal, initialAddedIds, sent
       </div>
       <footer className="flex shrink-0 flex-wrap justify-end gap-4 border-t border-slate-200 bg-slate-100 px-6 py-5 dark:border-slate-700 dark:bg-slate-800">
         <button type="button" data-mipqa="ai-start-over-button" disabled={insertion.isPending} onClick={onStartOver} className="rounded-lg border border-slate-400 px-6 py-2 text-sm font-medium hover:bg-slate-200 disabled:opacity-50 dark:hover:bg-slate-700">Start Over</button>
-        <button type="button" data-mipqa="ai-add-remaining-button" disabled={insertion.isPending || !remainingIds.length} onClick={() => add(remainingIds)} className="rounded-lg border border-pink-500 bg-pink-700 px-6 py-2 text-sm font-medium text-white hover:bg-pink-800 disabled:opacity-50">Add {remainingIds.length} test cases</button>
+        <button type="button" data-mipqa="ai-add-remaining-button" disabled={insertion.isPending || !remainingIds.length} onClick={() => add(remainingIds)} className="rounded-lg border border-pink-500 bg-pink-700 px-6 py-2 text-sm font-medium text-white hover:bg-pink-800 disabled:opacity-50">Add {pluralize(remainingIds.length, 'Test Case')}</button>
       </footer>
     </section>
   );

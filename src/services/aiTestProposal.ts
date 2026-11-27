@@ -10,8 +10,14 @@ export const aiProposalSchema = z.object({
     description: z.string().nullable().optional(),
     tags: z.array(z.string()).optional(),
     priority: z.union([z.string(), z.number()]).nullable().optional(),
-    stepResults: z.array(z.object({ step: z.string(), result: z.string().nullable().optional() }).passthrough()),
+    stepResults: z.array(z.object({ order: z.number().int().optional(), step: z.string(), result: z.string().nullable().optional() }).passthrough()),
+    sharedStepRefs: z.array(z.object({ sharedStepTempId: z.string(), order: z.number().int().optional() }).passthrough()).optional().default([]),
   }).passthrough()),
+  sharedSteps: z.array(z.object({
+    tempId: z.string().min(1),
+    title: z.string(),
+    steps: z.array(z.object({ order: z.number().int().optional(), step: z.string(), result: z.string().nullable().optional() }).passthrough()).default([]),
+  }).passthrough()).optional().default([]),
 }).passthrough().refine(proposal => new Set(proposal.testCases.map(item => item.tempId)).size === proposal.testCases.length, 'Duplicate test case identifiers');
 
 export type AiTestProposal = z.infer<typeof aiProposalSchema>;

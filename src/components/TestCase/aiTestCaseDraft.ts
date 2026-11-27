@@ -41,3 +41,11 @@ export function buildAiDraftText(prompt: string, device: string, baseUrl: string
   const prefix = baseUrl.trim() && !text.includes('https://') ? `Go to ${baseUrl.trim()}. ` : '';
   return `${prefix}${text}, Device: ${device}`;
 }
+
+export function pluralize(count: number, singular: string, plural = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
+export function stepsAndResultsLabel(count: number): string {
+  return pluralize(count, 'step and result', 'steps and results');
+}

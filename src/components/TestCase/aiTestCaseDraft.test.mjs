@@ -11,7 +11,7 @@ async function load(path, name) {
   writeFileSync(output, ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText.replace("'./aiTestProposal'", "'./proposal.mjs'"));
   return import(output.href);
 }
-const { validateAiFiles, validateAiDraft, buildAiDraftText, aiPriorityLabel, AI_DEVICES, MAX_AI_FILE_BYTES } = await load('./aiTestCaseDraft.ts', 'draft.mjs');
+const { validateAiFiles, validateAiDraft, buildAiDraftText, aiPriorityLabel, pluralize, stepsAndResultsLabel, AI_DEVICES, MAX_AI_FILE_BYTES } = await load('./aiTestCaseDraft.ts', 'draft.mjs');
 const { aiProposalSchema, aiCommitBody, selectAiProposal } = await load('../../services/aiTestProposal.ts', 'proposal.mjs');
 const { createAiTestGenerationApi, adaptAiSession, isAiTerminal } = await load('../../services/aiTestGenerationApi.ts', 'api.mjs');
 
@@ -108,6 +108,34 @@ const proposalFixture = {
   sharedSteps: [],
   testCases: ['tc1', 'tc2'].map(tempId => ({ tempId, folderTempId: 'f1', title: tempId, preconditions: 'Signed out', description: 'Check login', tags: ['auth'], priority: 'high', stepResults: [{ step: 'Open page', result: 'Page shown' }, { step: 'Sign in', result: 'Signed in' }] })),
 };
+
+test('pluralizes counts and step labels', () => {
+  assert.equal(pluralize(1, 'Test Case'), '1 Test Case');
+  assert.equal(pluralize(4, 'Test Case'), '4 Test Cases');
+  assert.equal(pluralize(0, 'Shared Step'), '0 Shared Steps');
+  assert.equal(pluralize(1, 'scenario'), '1 scenario');
+  assert.equal(pluralize(2, 'person', 'people'), '2 people');
+  assert.equal(stepsAndResultsLabel(1), '1 step and result');
+  assert.equal(stepsAndResultsLabel(5), '5 steps and results');
+  assert.equal(stepsAndResultsLabel(0), '0 steps and results');
+});
+
+test('proposals expose shared steps and references, defaulting to none', () => {
+  const withShared = aiProposalSchema.parse({
+    ...proposalFixture,
+    sharedSteps: [{ tempId: 'ss1', title: 'Log in', steps: [{ order: 1, step: 'Open login', result: null }, { order: 2, step: 'Submit', result: 'Signed in' }] }, { tempId: 'ss2', title: 'Log out' }],
+    testCases: [{ ...proposalFixture.testCases[0], sharedStepRefs: [{ sharedStepTempId: 'ss1', order: 1 }] }],
+  });
+  assert.equal(withShared.sharedSteps.length, 2);
+  assert.equal(withShared.sharedSteps[0].steps[1].result, 'Signed in');
+  assert.deepEqual(withShared.sharedSteps[1].steps, []);
+  assert.deepEqual(withShared.testCases[0].sharedStepRefs, [{ sharedStepTempId: 'ss1', order: 1 }]);
+  const { sharedSteps: _omitted, ...withoutShared } = proposalFixture;
+  const plain = aiProposalSchema.parse(withoutShared);
+  assert.deepEqual(plain.sharedSteps, []);
+  assert.deepEqual(plain.testCases[0].sharedStepRefs, []);
+  assert.throws(() => aiProposalSchema.parse({ ...proposalFixture, sharedSteps: [{ title: 'Missing id' }] }));
+});
 
 test('ready proposals retain recap, details and ordered steps', () => {
   const ready = adaptAiSession({ data: { session: { id: 11, status: 'ready', assistant_message: 'Two login tests', proposal: proposalFixture } } });
