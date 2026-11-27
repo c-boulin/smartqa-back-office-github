@@ -9,7 +9,32 @@ export function validateAiFiles(files: ReadonlyArray<Pick<File, 'type' | 'size'>
   return null;
 }
 
-export function validateAiDraft(prompt: string, fileCount: number, projectUrl?: string): string | null {
+export type AiPromptMode = 'screenshots' | 'url';
+
+export const AI_EXAMPLE_PROMPTS: Record<AiPromptMode, string> = {
+  screenshots: 'Create test cases from screenshots. ',
+  url: 'Create test cases from URL https://',
+};
+
+export function applyAiExamplePrompt(current: string, mode: AiPromptMode): { text: string; caret: number } {
+  const example = AI_EXAMPLE_PROMPTS[mode];
+  const untouched = !current.trim() || Object.values(AI_EXAMPLE_PROMPTS).includes(current);
+  return { text: untouched ? example : `${example}\n${current}`, caret: example.length };
+}
+
+function hasCompleteHttpsUrl(prompt: string): boolean {
+  return (prompt.match(/https:\/\/[^\s<>"']+/g) ?? []).some(value => {
+    try {
+      const url = new URL(value.replace(/[.,;!?)]*$/, ''));
+      const labels = url.hostname.split('.');
+      return url.protocol === 'https:' && labels.length > 1 && labels.every(Boolean) && !url.username && !url.password;
+    } catch { return false; }
+  });
+}
+
+export function validateAiDraft(prompt: string, fileCount: number, projectUrl?: string, mode?: AiPromptMode | null): string | null {
+  if (mode === 'screenshots') return fileCount ? null : 'Please provide a screenshot to generate test cases.';
+  if (mode === 'url') return hasCompleteHttpsUrl(prompt) ? null : 'Please provide a complete URL (e.g., https://gamejoy.vn).';
   if (!prompt.trim() && !fileCount) return 'Describe the test cases you want to create.';
   if (fileCount) return null;
   const urls = prompt.match(/https:\/\/[^\s<>"']+/g) ?? [];
@@ -36,9 +61,9 @@ export function aiPriorityLabel(priority: string | number | null | undefined): '
   return 'Medium';
 }
 
-export function buildAiDraftText(prompt: string, device: string, baseUrl: string): string {
+export function buildAiDraftText(prompt: string, device: string, baseUrl: string, mode?: AiPromptMode | null): string {
   const text = prompt.trim() || 'create test cases from these images';
-  const prefix = baseUrl.trim() && !text.includes('https://') ? `Go to ${baseUrl.trim()}. ` : '';
+  const prefix = mode !== 'url' && baseUrl.trim() && !text.includes('https://') ? `Go to ${baseUrl.trim()}. ` : '';
   return `${prefix}${text}, Device: ${device}`;
 }
 

@@ -11,7 +11,7 @@ async function load(path, name) {
   writeFileSync(output, ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText.replace("'./aiTestProposal'", "'./proposal.mjs'"));
   return import(output.href);
 }
-const { validateAiFiles, validateAiDraft, buildAiDraftText, aiPriorityLabel, pluralize, stepsAndResultsLabel, buildAiStepSequence, AI_DEVICES, MAX_AI_FILE_BYTES } = await load('./aiTestCaseDraft.ts', 'draft.mjs');
+const { validateAiFiles, validateAiDraft, buildAiDraftText, aiPriorityLabel, pluralize, stepsAndResultsLabel, buildAiStepSequence, applyAiExamplePrompt, AI_EXAMPLE_PROMPTS, AI_DEVICES, MAX_AI_FILE_BYTES } = await load('./aiTestCaseDraft.ts', 'draft.mjs');
 const { aiProposalSchema, aiCommitBody, selectAiProposal } = await load('../../services/aiTestProposal.ts', 'proposal.mjs');
 const { createAiTestGenerationApi, adaptAiSession, isAiTerminal } = await load('../../services/aiTestGenerationApi.ts', 'api.mjs');
 
@@ -63,6 +63,38 @@ test('builds worker content exactly', () => {
   assert.equal(buildAiDraftText('Sign In', 'Pixel 5', 'https://example.com'), 'Go to https://example.com. Sign In, Device: Pixel 5');
   assert.equal(buildAiDraftText('Test https://other.example', 'iPad', 'https://example.com'), 'Test https://other.example, Device: iPad');
   assert.equal(buildAiDraftText('', 'Desktop Chrome', ''), 'create test cases from these images, Device: Desktop Chrome');
+});
+
+test('screenshots mode requires an attached file', () => {
+  const message = 'Please provide a screenshot to generate test cases.';
+  assert.equal(validateAiDraft(AI_EXAMPLE_PROMPTS.screenshots, 0, 'https://www.example.com', 'screenshots'), message);
+  assert.equal(validateAiDraft(AI_EXAMPLE_PROMPTS.screenshots, 1, '', 'screenshots'), null);
+});
+
+test('url mode requires a complete https URL without project fallback', () => {
+  const message = 'Please provide a complete URL (e.g., https://gamejoy.vn).';
+  const projectUrl = 'https://www.example.com';
+  for (const url of ['https://', 'https://gamejoy', 'https://user:pass@gamejoy.vn', 'https://gamejoy.', 'http://gamejoy.vn']) {
+    assert.equal(validateAiDraft(`Create test cases from URL ${url}`, 0, projectUrl, 'url'), message, url);
+  }
+  for (const url of ['https://gamejoy.vn', 'https://gamejoy.vn/', 'https://gamejoy.vn.']) {
+    assert.equal(validateAiDraft(`Create test cases from URL ${url}`, 0, '', 'url'), null, url);
+  }
+  assert.equal(validateAiDraft('Create test cases from URL https://', 1, projectUrl, 'url'), message);
+  assert.equal(buildAiDraftText('Check the login page', 'iPad', projectUrl, 'url'), 'Check the login page, Device: iPad');
+  assert.equal(buildAiDraftText('Check the login page', 'iPad', projectUrl, null), 'Go to https://www.example.com. Check the login page, Device: iPad');
+  assert.equal(validateAiDraft('Sign In', 0, projectUrl, null), null);
+});
+
+test('example prompts never discard typed text', () => {
+  const screenshots = AI_EXAMPLE_PROMPTS.screenshots;
+  const url = AI_EXAMPLE_PROMPTS.url;
+  assert.deepEqual(applyAiExamplePrompt('', 'url'), { text: url, caret: url.length });
+  assert.deepEqual(applyAiExamplePrompt('   ', 'screenshots'), { text: screenshots, caret: screenshots.length });
+  assert.deepEqual(applyAiExamplePrompt(screenshots, 'url'), { text: url, caret: url.length });
+  assert.deepEqual(applyAiExamplePrompt(url, 'screenshots'), { text: screenshots, caret: screenshots.length });
+  assert.deepEqual(applyAiExamplePrompt('Check checkout', 'url'), { text: `${url}\nCheck checkout`, caret: url.length });
+  assert.equal(url.slice(0, applyAiExamplePrompt('Check checkout', 'url').caret).endsWith('https://'), true);
 });
 
 test('creates session, uploads attachments, sends keys and polls status', async () => {
