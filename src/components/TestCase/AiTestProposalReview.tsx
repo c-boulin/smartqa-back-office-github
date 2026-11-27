@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { CheckCircle2, Pencil, Sparkles, X } from 'lucide-react';
+import { CheckCircle2, Info, Pencil, Sparkles, X } from 'lucide-react';
 import { AiCommitCounts, AiCommitOptions, AiTestCaseOverride, AiTestProposal } from '../../services/aiTestProposal';
 import { AiCommitResult } from '../../services/aiTestGenerationApi';
 import { AiFolderOption, aiPriorityLabel, aiPriorityValue, buildAiStepSequence, pluralize, stepsAndResultsLabel } from './aiTestCaseDraft';
@@ -161,9 +161,12 @@ const AiTestProposalReview: React.FC<Props> = ({ proposal, initialAddedIds, sent
           <div className="flex justify-end border-t border-slate-200 pt-4 dark:border-slate-700"><button type="button" data-mipqa="ai-detail-add-button" disabled={insertion.isPending || addedIds.includes(viewed.tempId)} onClick={() => add([viewed.tempId])} className="rounded-lg border border-cyan-600 px-5 py-2 text-sm font-medium text-cyan-800 hover:bg-cyan-50 disabled:opacity-50 dark:text-cyan-300 dark:hover:bg-cyan-950">{addedIds.includes(viewed.tempId) ? 'Added' : 'Add Test Case'}</button></div>
         </aside>}
       </div>
-      <footer className="flex shrink-0 flex-wrap justify-end gap-4 border-t border-slate-200 bg-slate-100 px-6 py-5 dark:border-slate-700 dark:bg-slate-800">
+      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-4 border-t border-slate-200 bg-slate-100 px-6 py-5 dark:border-slate-700 dark:bg-slate-800">
+        <p data-mipqa="ai-draft-hint" className="flex min-w-0 flex-1 basis-64 items-center gap-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400 sm:text-sm"><Info className="h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" aria-hidden="true" />Test cases are added as Draft. Review and activate them from your repository.</p>
+        <div className="flex flex-wrap justify-end gap-4">
         <button type="button" data-mipqa="ai-start-over-button" disabled={insertion.isPending} onClick={onStartOver} className="rounded-lg border border-slate-400 px-6 py-2 text-sm font-medium hover:bg-slate-200 disabled:opacity-50 dark:hover:bg-slate-700">Start Over</button>
         <button type="button" data-mipqa="ai-add-remaining-button" disabled={insertion.isPending || !remainingIds.length} onClick={() => add(remainingIds)} className="rounded-lg border border-pink-500 bg-pink-700 px-6 py-2 text-sm font-medium text-white hover:bg-pink-800 disabled:opacity-50">Add {pluralize(remainingIds.length, 'Test Case')}</button>
+        </div>
       </footer>
     </section>
   );

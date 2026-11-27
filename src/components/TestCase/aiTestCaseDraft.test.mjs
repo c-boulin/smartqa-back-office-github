@@ -49,6 +49,10 @@ test('maps numeric and textual priorities to mock badges', () => {
   assert.equal(aiPriorityLabel('HIGH'), 'High');
   assert.equal(aiPriorityLabel('Low'), 'Low');
   assert.equal(aiPriorityLabel('medium'), 'Medium');
+  assert.equal(aiPriorityLabel('LOW'), 'Low');
+  assert.equal(aiPriorityLabel('CRITICAL'), 'Critical');
+  assert.equal(aiPriorityLabel('urgent'), 'Medium');
+  assert.equal(aiPriorityLabel(null), 'Medium');
 });
 
 test('enforces attachment type, count and size defaults', () => {
