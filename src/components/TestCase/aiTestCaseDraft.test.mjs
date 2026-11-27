@@ -229,7 +229,7 @@ test('sessions expose committed test case ids, defaulting to none', () => {
 test('commit always sends explicit ids and returns counts with committed ids', async () => {
   const calls = [];
   const responses = [
-    { data: { counts: { folders: 1, shared_steps: 0, test_cases: 1 }, committed_test_case_temp_ids: ['tc1'] } },
+    { success: true, data: { folders: 1, shared_steps: 0, test_cases: 1, committed_test_case_temp_ids: ['tc1'] } },
     { data: { counts: { folders: 0, shared_steps: 0, test_cases: 1 } } },
     { data: { folders: 0, shared_steps: 0, test_cases: 1 } },
   ];
@@ -251,6 +251,20 @@ test('commit always sends explicit ids and returns counts with committed ids', a
   assert.deepEqual(legacy, { counts: { folders: 0, shared_steps: 0, test_cases: 1 }, committedTestCaseTempIds: [] });
   await assert.rejects(api.commit('475', { ...ready, status: 'processing' }, ['tc1'], signal));
   assert.equal(calls.length, 3);
+});
+
+test('commit reads the flat backend shape with committed ids', async () => {
+  const api = createAiTestGenerationApi(async () => ({ success: true, data: { folders: 1, shared_steps: 1, test_cases: 1, committed_test_case_temp_ids: ['tc1', 'tc2'] } }));
+  const ready = adaptAiSession({ data: { session: { id: 11, status: 'ready', proposal: proposalFixture } } });
+  const result = await api.commit('475', ready, ['tc1'], new AbortController().signal);
+  assert.deepEqual(result, { counts: { folders: 1, shared_steps: 1, test_cases: 1 }, committedTestCaseTempIds: ['tc1', 'tc2'] });
+});
+
+test('commit falls back to nested counts with ids', async () => {
+  const api = createAiTestGenerationApi(async () => ({ data: { counts: { folders: 0, shared_steps: 2, test_cases: 3 }, committed_test_case_temp_ids: ['tc2'] } }));
+  const ready = adaptAiSession({ data: { session: { id: 11, status: 'ready', proposal: proposalFixture } } });
+  const result = await api.commit('475', ready, ['tc2'], new AbortController().signal);
+  assert.deepEqual(result, { counts: { folders: 0, shared_steps: 2, test_cases: 3 }, committedTestCaseTempIds: ['tc2'] });
 });
 
 test('commit bodies include a target folder only when one is chosen', () => {

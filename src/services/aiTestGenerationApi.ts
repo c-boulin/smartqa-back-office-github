@@ -29,8 +29,8 @@ export interface AiCommitResult {
 }
 
 const commitSchema = z.object({ data: z.union([
+  aiCommitCountsSchema.extend({ committed_test_case_temp_ids: z.array(z.string()).optional() }),
   z.object({ counts: aiCommitCountsSchema, committed_test_case_temp_ids: z.array(z.string()).optional() }),
-  aiCommitCountsSchema,
 ]) });
 
 function validateAndAdapt<T, U>(schema: z.ZodType<T>, response: unknown, adapt: (data: T) => U): U {
@@ -74,7 +74,7 @@ export function createAiTestGenerationApi(request: (endpoint: string, options?: 
       const response = await request(`${path(projectId, session.id)}/commit`, json(body, signal));
       return validateAndAdapt(commitSchema, response, ({ data }) => 'counts' in data
         ? { counts: data.counts, committedTestCaseTempIds: data.committed_test_case_temp_ids ?? [] }
-        : { counts: data, committedTestCaseTempIds: [] });
+        : { counts: { folders: data.folders, shared_steps: data.shared_steps, test_cases: data.test_cases }, committedTestCaseTempIds: data.committed_test_case_temp_ids ?? [] });
     },
     async getSession(projectId: string, sessionId: string, signal: AbortSignal) {
       return adaptAiSession(await request(path(projectId, sessionId), { signal, headers: { Accept: 'application/json' } }));
