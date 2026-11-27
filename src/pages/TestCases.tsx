@@ -39,12 +39,12 @@ import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
-const aiInsertedMessage = (counts: { folders: number; shared_steps: number; test_cases: number }) => {
+const aiInsertedMessage = (counts: { folders: number; shared_steps: number; test_cases: number }, folderName: string | null) => {
   const parts = [plural(counts.test_cases, 'test case')];
   if (counts.folders > 0) parts.push(plural(counts.folders, 'folder'));
   if (counts.shared_steps > 0) parts.push(plural(counts.shared_steps, 'shared step'));
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
-  return `${list} added to your repository.`;
+  return `${list} added to ${folderName ?? 'your repository'}.`;
 };
 
 const TestCases: React.FC = () => {
@@ -991,10 +991,10 @@ const TestCases: React.FC = () => {
         rootLabel={rootLabel}
         onGenerateWithAi={() => setIsAiDrawerOpen(true)}
       />
-      <AiTestCaseDrawer key={selectedProject?.id ?? 'no-project'} projectId={selectedProject?.id} projectUrl={selectedProject?.url} isOpen={isAiDrawerOpen} onClose={() => setIsAiDrawerOpen(false)} onCommitted={counts => {
+      <AiTestCaseDrawer key={selectedProject?.id ?? 'no-project'} projectId={selectedProject?.id} projectUrl={selectedProject?.url} isOpen={isAiDrawerOpen} onClose={() => setIsAiDrawerOpen(false)} folders={folderTree} selectedFolderId={selectedFolderId} onFoldersStale={() => { if (selectedProject?.id) void fetchFolders(selectedProject.id).catch(() => undefined); }} onCommitted={(counts, folderName) => {
         const projectId = selectedProject?.id;
         if (!projectId || activeProjectIdRef.current !== projectId) return;
-        toast.success(aiInsertedMessage(counts));
+        toast.success(aiInsertedMessage(counts, folderName));
         void Promise.all([fetchAllTestCasesAndExtractFolders(projectId), fetchFolders(projectId)]).catch(() => toast.error('Test cases were inserted, but the list could not refresh. Please reload the page.'));
       }} />
 

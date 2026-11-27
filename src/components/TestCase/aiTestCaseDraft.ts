@@ -92,3 +92,19 @@ export function buildAiStepSequence(testCase: AiTestCaseStepsInput, sharedSteps:
   const ordered = items.filter(item => item.order !== undefined).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   return [...ordered, ...items.filter(item => item.order === undefined)];
 }
+
+interface AiFolderNode { id: string; name: string; children?: AiFolderNode[] }
+export interface AiFolderOption { id: string; name: string; label: string }
+
+export function flattenAiFolderOptions(folders: AiFolderNode[], depth = 0): AiFolderOption[] {
+  return folders.flatMap(folder => [
+    { id: folder.id, name: folder.name, label: `${'\u00A0\u00A0'.repeat(depth)}${folder.name}` },
+    ...flattenAiFolderOptions(folder.children ?? [], depth + 1),
+  ]);
+}
+
+export function resolveAiTargetFolder(chosen: string | undefined, defaultFolderId: string | null | undefined, options: AiFolderOption[]): string {
+  const exists = (id: string) => options.some(option => option.id === id);
+  if (chosen !== undefined && (chosen === '' || exists(chosen))) return chosen;
+  return defaultFolderId && exists(defaultFolderId) ? defaultFolderId : '';
+}

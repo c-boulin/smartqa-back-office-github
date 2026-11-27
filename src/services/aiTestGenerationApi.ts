@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { aiCommitBody, AiCommitCounts, aiCommitCountsSchema, aiProposalSchema, AiTestProposal } from './aiTestProposal';
+import { aiCommitBody, AiCommitCounts, AiCommitOptions, aiCommitCountsSchema, aiProposalSchema, AiTestProposal } from './aiTestProposal';
 
 const idSchema = z.union([z.string().min(1), z.number().int().positive()]).transform(String);
 const sessionSchema = z.object({
@@ -68,9 +68,9 @@ export function createAiTestGenerationApi(request: (endpoint: string, options?: 
     async sendMessage(projectId: string, sessionId: string, content: string, attachmentKeys: string[], signal: AbortSignal) {
       await request(`${path(projectId, sessionId)}/messages`, json({ content, attachment_keys: attachmentKeys }, signal));
     },
-    async commit(projectId: string, session: AiGenerationSession, acceptedIds: string[], signal: AbortSignal): Promise<AiCommitResult> {
+    async commit(projectId: string, session: AiGenerationSession, acceptedIds: string[], signal: AbortSignal, options?: AiCommitOptions): Promise<AiCommitResult> {
       if (session.status !== 'ready' || !session.proposal) throw new Error('The proposal is not ready.');
-      const body = aiCommitBody(session.proposal, acceptedIds);
+      const body = aiCommitBody(session.proposal, acceptedIds, options);
       const response = await request(`${path(projectId, session.id)}/commit`, json(body, signal));
       return validateAndAdapt(commitSchema, response, ({ data }) => 'counts' in data
         ? { counts: data.counts, committedTestCaseTempIds: data.committed_test_case_temp_ids ?? [] }

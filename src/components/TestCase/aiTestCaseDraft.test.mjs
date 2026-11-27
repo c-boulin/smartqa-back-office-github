@@ -11,7 +11,7 @@ async function load(path, name) {
   writeFileSync(output, ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText.replace("'./aiTestProposal'", "'./proposal.mjs'"));
   return import(output.href);
 }
-const { validateAiFiles, validateAiDraft, buildAiDraftText, aiPriorityLabel, pluralize, stepsAndResultsLabel, buildAiStepSequence, applyAiExamplePrompt, AI_EXAMPLE_PROMPTS, AI_DEVICES, MAX_AI_FILE_BYTES } = await load('./aiTestCaseDraft.ts', 'draft.mjs');
+const { validateAiFiles, validateAiDraft, buildAiDraftText, aiPriorityLabel, pluralize, stepsAndResultsLabel, buildAiStepSequence, applyAiExamplePrompt, AI_EXAMPLE_PROMPTS, flattenAiFolderOptions, resolveAiTargetFolder, AI_DEVICES, MAX_AI_FILE_BYTES } = await load('./aiTestCaseDraft.ts', 'draft.mjs');
 const { aiProposalSchema, aiCommitBody, selectAiProposal } = await load('../../services/aiTestProposal.ts', 'proposal.mjs');
 const { createAiTestGenerationApi, adaptAiSession, isAiTerminal } = await load('../../services/aiTestGenerationApi.ts', 'api.mjs');
 
@@ -246,4 +246,52 @@ test('commit always sends explicit ids and returns counts with committed ids', a
   assert.deepEqual(legacy, { counts: { folders: 0, shared_steps: 0, test_cases: 1 }, committedTestCaseTempIds: [] });
   await assert.rejects(api.commit('475', { ...ready, status: 'processing' }, ['tc1'], signal));
   assert.equal(calls.length, 3);
+});
+
+test('commit bodies include a target folder only when one is chosen', () => {
+  const proposal = aiProposalSchema.parse(proposalFixture);
+  const plain = { accepted_test_case_temp_ids: ['tc1'] };
+  assert.deepEqual(aiCommitBody(proposal, ['tc1'], {}), plain);
+  assert.deepEqual(aiCommitBody(proposal, ['tc1'], { targetFolderId: '' }), plain);
+  assert.deepEqual(aiCommitBody(proposal, ['tc1'], { targetFolderId: null }), plain);
+  assert.deepEqual(aiCommitBody(proposal, ['tc1'], { targetFolderId: '42' }), { accepted_test_case_temp_ids: ['tc1'], target_folder_id: 42 });
+  assert.throws(() => aiCommitBody(proposal, [], { targetFolderId: '42' }));
+});
+
+test('commit forwards the chosen target folder', async () => {
+  const bodies = [];
+  const api = createAiTestGenerationApi(async (_path, options) => {
+    bodies.push(JSON.parse(options.body));
+    return { data: { folders: 0, shared_steps: 0, test_cases: 1 } };
+  });
+  const ready = adaptAiSession({ data: { session: { id: 11, status: 'ready', proposal: proposalFixture } } });
+  const signal = new AbortController().signal;
+  await api.commit('475', ready, ['tc1'], signal, { targetFolderId: '7' });
+  await api.commit('475', ready, ['tc2'], signal, { targetFolderId: '' });
+  assert.deepEqual(bodies, [{ accepted_test_case_temp_ids: ['tc1'], target_folder_id: 7 }, { accepted_test_case_temp_ids: ['tc2'] }]);
+});
+
+test('folder options flatten depth-first with indentation', () => {
+  const tree = [
+    { id: '1', name: 'Auth', children: [{ id: '2', name: 'Login', children: [{ id: '3', name: 'SSO', children: [] }] }] },
+    { id: '4', name: 'erika', children: [] },
+  ];
+  assert.deepEqual(flattenAiFolderOptions(tree), [
+    { id: '1', name: 'Auth', label: 'Auth' },
+    { id: '2', name: 'Login', label: '\u00A0\u00A0Login' },
+    { id: '3', name: 'SSO', label: '\u00A0\u00A0\u00A0\u00A0SSO' },
+    { id: '4', name: 'erika', label: 'erika' },
+  ]);
+  assert.deepEqual(flattenAiFolderOptions([]), []);
+});
+
+test('target folder keeps the user choice and falls back when it disappears', () => {
+  const options = flattenAiFolderOptions([{ id: '4', name: 'erika', children: [] }, { id: '5', name: 'Cart' }]);
+  assert.equal(resolveAiTargetFolder(undefined, '4', options), '4');
+  assert.equal(resolveAiTargetFolder(undefined, '99', options), '');
+  assert.equal(resolveAiTargetFolder(undefined, null, options), '');
+  assert.equal(resolveAiTargetFolder('5', '4', options), '5');
+  assert.equal(resolveAiTargetFolder('', '4', options), '');
+  assert.equal(resolveAiTargetFolder('99', '4', options), '4');
+  assert.equal(resolveAiTargetFolder('99', null, options), '');
 });

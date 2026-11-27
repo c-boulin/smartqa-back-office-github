@@ -27,10 +27,15 @@ export function selectAiProposal(proposal: AiTestProposal, acceptedIds: string[]
   return { ...proposal, testCases: proposal.testCases.filter(item => ids.has(item.tempId)) };
 }
 
-export function aiCommitBody(proposal: AiTestProposal, acceptedIds: string[]): { accepted_test_case_temp_ids: string[] } {
+export interface AiCommitOptions {
+  targetFolderId?: string | null;
+}
+
+export function aiCommitBody(proposal: AiTestProposal, acceptedIds: string[], options: AiCommitOptions = {}): { accepted_test_case_temp_ids: string[]; target_folder_id?: number } {
   const selected = selectAiProposal(proposal, acceptedIds).testCases;
   if (!selected.length) throw new Error('Accept at least one test case.');
-  return { accepted_test_case_temp_ids: selected.map(item => item.tempId) };
+  const body = { accepted_test_case_temp_ids: selected.map(item => item.tempId) };
+  return options.targetFolderId ? { ...body, target_folder_id: Number(options.targetFolderId) } : body;
 }
 
 export const aiCommitCountsSchema = z.object({ folders: z.number().int().nonnegative(), shared_steps: z.number().int().nonnegative(), test_cases: z.number().int().nonnegative() });

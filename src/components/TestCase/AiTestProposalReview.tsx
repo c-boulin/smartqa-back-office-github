@@ -1,23 +1,28 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { CheckCircle2, Sparkles, X } from 'lucide-react';
-import { AiCommitCounts, AiTestProposal } from '../../services/aiTestProposal';
+import { AiCommitCounts, AiCommitOptions, AiTestProposal } from '../../services/aiTestProposal';
 import { AiCommitResult } from '../../services/aiTestGenerationApi';
-import { aiPriorityLabel, buildAiStepSequence, pluralize, stepsAndResultsLabel } from './aiTestCaseDraft';
+import { AiFolderOption, aiPriorityLabel, buildAiStepSequence, pluralize, stepsAndResultsLabel } from './aiTestCaseDraft';
 import AiProposalStepSequence from './AiProposalStepSequence';
 
 interface Props {
   proposal: AiTestProposal;
   initialAddedIds: string[];
   sentPrompt: string;
-  commit: (ids: string[], signal: AbortSignal) => Promise<AiCommitResult>;
-  onCommitted: (counts: AiCommitCounts) => void;
+  commit: (ids: string[], signal: AbortSignal, options?: AiCommitOptions) => Promise<AiCommitResult>;
+  onCommitted: (counts: AiCommitCounts, folderName: string | null) => void;
   onStartOver: () => void;
+  folderOptions: AiFolderOption[];
+  targetFolderId: string;
+  onTargetFolderChange: (folderId: string) => void;
+  onTargetFolderMissing: () => void;
 }
 
-type InsertionOutcome = { conflict: true } | ({ conflict: false } & AiCommitResult);
+type InsertionOutcome = { kind: 'conflict' } | { kind: 'missingFolder' } | ({ kind: 'committed' } & AiCommitResult);
 
-const isConflict = (error: unknown) => typeof error === 'object' && error !== null && 'status' in error && error.status === 409;
+const MISSING_FOLDER_MESSAGE = 'The selected folder no longer exists. Please choose another destination.';
+const hasStatus = (error: unknown, status: number) => typeof error === 'object' && error !== null && 'status' in error && error.status === status;
 const union = (current: string[], incoming: string[]) => Array.from(new Set([...current, ...incoming]));
 
 const PriorityBadge = ({ priority }: { priority: string | number | null | undefined }) => {
@@ -26,9 +31,10 @@ const PriorityBadge = ({ priority }: { priority: string | number | null | undefi
   return <span data-mipqa="ai-priority-badge" className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${color}`}>{label}</span>;
 };
 
-const AiTestProposalReview: React.FC<Props> = ({ proposal, initialAddedIds, sentPrompt, commit, onCommitted, onStartOver }) => {
+const AiTestProposalReview: React.FC<Props> = ({ proposal, initialAddedIds, sentPrompt, commit, onCommitted, onStartOver, folderOptions, targetFolderId, onTargetFolderChange, onTargetFolderMissing }) => {
   const [addedIds, setAddedIds] = useState<string[]>(initialAddedIds);
   const [viewId, setViewId] = useState<string | null>(null);
+  const [folderError, setFolderError] = useState(false);
   const lockedRef = useRef(false);
   const committedKey = initialAddedIds.join('\u0000');
   useEffect(() => {
@@ -42,19 +48,26 @@ const AiTestProposalReview: React.FC<Props> = ({ proposal, initialAddedIds, sent
   const testCaseCount = proposal.testCases.length;
   const insertion = useMutation({
     retry: false,
-    mutationFn: async (ids: string[]): Promise<InsertionOutcome> => {
+    mutationFn: async ({ ids, folderId }: { ids: string[]; folderId: string }): Promise<InsertionOutcome> => {
       try {
-        return { conflict: false, ...await commit(ids, new AbortController().signal) };
+        return { kind: 'committed', ...await commit(ids, new AbortController().signal, { targetFolderId: folderId }) };
       } catch (error) {
-        if (isConflict(error)) return { conflict: true };
+        if (hasStatus(error, 409)) return { kind: 'conflict' };
+        if (folderId && hasStatus(error, 422)) return { kind: 'missingFolder' };
         throw error;
       }
     },
-    onSuccess: (outcome, ids) => {
+    onSuccess: (outcome, { ids, folderId }) => {
       lockedRef.current = false;
-      if (outcome.conflict) { setAddedIds(previous => union(previous, ids)); return; }
+      if (outcome.kind === 'missingFolder') {
+        setFolderError(true);
+        onTargetFolderChange('');
+        onTargetFolderMissing();
+        return;
+      }
+      if (outcome.kind === 'conflict') { setAddedIds(previous => union(previous, ids)); return; }
       setAddedIds(previous => union(previous, outcome.committedTestCaseTempIds.length ? outcome.committedTestCaseTempIds : ids));
-      onCommitted(outcome.counts);
+      onCommitted(outcome.counts, folderOptions.find(option => option.id === folderId)?.name ?? null);
     },
     onError: () => { lockedRef.current = false; },
   });
@@ -62,8 +75,10 @@ const AiTestProposalReview: React.FC<Props> = ({ proposal, initialAddedIds, sent
     const pending = ids.filter(id => remainingIds.includes(id));
     if (lockedRef.current || !pending.length) return;
     lockedRef.current = true;
-    insertion.mutate(pending);
+    setFolderError(false);
+    insertion.mutate({ ids: pending, folderId: targetFolderId });
   };
+  const aiFolderNames = proposal.folders.map(folder => folder.name).join(', ');
 
   return (
     <section data-mipqa="ai-proposal-review" className="flex min-h-0 flex-1 flex-col">
@@ -72,6 +87,13 @@ const AiTestProposalReview: React.FC<Props> = ({ proposal, initialAddedIds, sent
           <div className="flex justify-end"><p data-mipqa="ai-sent-prompt-bubble" className="max-w-[85%] whitespace-pre-wrap break-words rounded-lg bg-slate-200 px-5 py-4 text-sm leading-relaxed dark:bg-slate-700">{sentPrompt}</p></div>
           <div className="flex items-start gap-3 pt-4 text-sm leading-relaxed"><Sparkles className="mt-1 h-4 w-4 shrink-0 text-pink-600 dark:text-pink-400" /><p data-mipqa="ai-generated-summary">We have generated <strong>{pluralize(testCaseCount, 'Test Case')}</strong>{sharedSteps.length > 0 && <> and <strong>{pluralize(sharedSteps.length, 'Shared Step')}</strong></>} across {pluralize(testCaseCount, 'scenario')}. You can generate results once you have saved these test cases to your repository.</p></div>
           <div data-mipqa="ai-generated-testcases-heading" className="flex flex-wrap items-baseline gap-x-2 gap-y-1"><h3 className="text-base font-semibold leading-tight">Generated Test Cases ({testCaseCount})</h3><p className="text-sm text-slate-500 dark:text-slate-400">– The following are the Test Cases created for this scope.</p></div>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+            <label htmlFor="ai-target-folder" data-mipqa="ai-target-folder-label" className="shrink-0 text-sm font-medium">Destination folder</label>
+            <select id="ai-target-folder" data-mipqa="ai-target-folder-select" value={targetFolderId} disabled={insertion.isPending} onChange={event => { setFolderError(false); onTargetFolderChange(event.target.value); }} className="w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-cyan-600 focus:outline-none focus:ring-1 focus:ring-cyan-600 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 sm:max-w-sm">
+              <option value="">New folder suggested by AI{aiFolderNames ? ` (${aiFolderNames})` : ''}</option>
+              {folderOptions.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+            </select>
+          </div>
           <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
             <table data-mipqa="ai-proposal-table" className="w-full text-left text-sm">
               <thead className="text-xs text-slate-500 dark:text-slate-400"><tr><th scope="col" className="px-4 py-4 font-medium">NAME</th><th scope="col" className="px-3 py-4 font-medium">PRIORITY</th><th scope="col" className="px-3 py-4"><span className="sr-only">Actions</span></th></tr></thead>
@@ -98,7 +120,7 @@ const AiTestProposalReview: React.FC<Props> = ({ proposal, initialAddedIds, sent
               </table>
             </div>
           </div>}
-          {insertion.isError && <p role="alert" data-mipqa="ai-commit-error" className="text-sm text-red-700 dark:text-red-300">Could not add the test cases. Please try again.</p>}
+          {(folderError || insertion.isError) && <p role="alert" data-mipqa="ai-commit-error" className="text-sm text-red-700 dark:text-red-300">{folderError ? MISSING_FOLDER_MESSAGE : 'Could not add the test cases. Please try again.'}</p>}
           {insertion.isPending && <p role="status" className="text-sm text-slate-600 dark:text-slate-300">Adding test cases to your project…</p>}
           {allAdded && !insertion.isPending && <p role="status" data-mipqa="ai-all-added-message" className="flex items-center gap-2 text-sm font-medium text-green-700 dark:text-green-400"><CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />All test cases have been added to your repository.</p>}
         </div>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiService } from '../services/api';
+import type { AiCommitOptions } from '../services/aiTestProposal';
 import { AI_POLL_INTERVAL, AI_POLL_TIMEOUT, createAiTestGenerationApi, isAiTerminal } from '../services/aiTestGenerationApi';
 
 export function useAiTestGeneration(projectId: string | undefined, isOpen: boolean) {
@@ -68,9 +69,9 @@ export function useAiTestGeneration(projectId: string | undefined, isOpen: boole
       setTimedOut(false);
       submission.reset();
     },
-    commit(acceptedIds: string[], signal: AbortSignal) {
+    commit(acceptedIds: string[], signal: AbortSignal, options?: AiCommitOptions) {
       if (!projectId || !session.data) return Promise.reject(new Error('The proposal is not ready.'));
-      return api.commit(projectId, session.data, acceptedIds, signal);
+      return api.commit(projectId, session.data, acceptedIds, signal, options);
     },
     isRunning,
     needsPollRetry,
