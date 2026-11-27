@@ -3,7 +3,8 @@ import { useMutation } from '@tanstack/react-query';
 import { CheckCircle2, Sparkles, X } from 'lucide-react';
 import { AiCommitCounts, AiTestProposal } from '../../services/aiTestProposal';
 import { AiCommitResult } from '../../services/aiTestGenerationApi';
-import { aiPriorityLabel, pluralize, stepsAndResultsLabel } from './aiTestCaseDraft';
+import { aiPriorityLabel, buildAiStepSequence, pluralize, stepsAndResultsLabel } from './aiTestCaseDraft';
+import AiProposalStepSequence from './AiProposalStepSequence';
 
 interface Props {
   proposal: AiTestProposal;
@@ -104,11 +105,11 @@ const AiTestProposalReview: React.FC<Props> = ({ proposal, initialAddedIds, sent
         {viewed && <aside id="ai-testcase-detail" aria-labelledby="ai-detail-heading" data-mipqa="ai-testcase-detail-panel" className="w-full shrink-0 space-y-6 border-t border-slate-200 p-6 dark:border-slate-700 lg:w-[360px] lg:border-l lg:border-t-0">
           <div className="flex items-center justify-between"><h3 id="ai-detail-heading" className="text-xs font-semibold tracking-wide">TEST CASE DETAIL</h3><button type="button" data-mipqa="ai-detail-close-button" aria-label="Close test case details" onClick={() => setViewId(null)} className="rounded p-1 hover:bg-slate-200 dark:hover:bg-slate-800"><X className="h-4 w-4" /></button></div>
           <h4 className="break-words text-xl font-semibold leading-tight">{viewed.title}</h4>
-          <div className="grid grid-cols-2 gap-4 text-sm"><div><p className="mb-2">Priority</p><PriorityBadge priority={viewed.priority} /></div><div><p className="mb-2">State</p><span className="rounded-full bg-green-100 px-2 py-1 text-xs text-green-800 dark:bg-green-500/15 dark:text-green-300">Active</span></div></div>
+          <div className="grid grid-cols-2 gap-4 text-sm"><div><p className="mb-2">Priority</p><PriorityBadge priority={viewed.priority} /></div><div><p className="mb-2">State</p><span data-mipqa="ai-detail-state-badge" className="rounded-full bg-orange-100 px-2 py-1 text-xs text-orange-800 dark:bg-orange-500/15 dark:text-orange-300">Draft</span></div></div>
           <div className="text-sm"><p className="mb-2">Type of test case</p><span className="rounded-full bg-cyan-100 px-2 py-1 text-xs text-cyan-800 dark:bg-cyan-500/15 dark:text-cyan-300">Functional</span></div>
           <div className="space-y-2 text-sm leading-relaxed"><h5 className="font-semibold">Description</h5><p className="whitespace-pre-wrap break-words text-slate-600 dark:text-slate-300">{viewed.description || 'No description provided.'}</p></div>
           <div className="space-y-2 text-sm leading-relaxed"><h5 className="font-semibold">Preconditions</h5><p className="whitespace-pre-wrap break-words text-slate-600 dark:text-slate-300">{viewed.preconditions || 'None'}</p></div>
-          <div className="space-y-3 text-sm leading-relaxed"><h5 className="font-semibold">Steps</h5><ol className="space-y-4">{viewed.stepResults.map((step, index) => <li key={index} data-mipqa="ai-detail-step" className="border-b border-slate-200 pb-4 dark:border-slate-700"><p className="whitespace-pre-wrap break-words"><span className="font-medium">{index + 1}. </span>{step.step}</p>{step.result?.trim() && <p className="mt-2 whitespace-pre-wrap break-words text-slate-600 dark:text-slate-300"><span className="font-medium">Expected result: </span>{step.result}</p>}</li>)}</ol></div>
+          <div className="space-y-3 text-sm leading-relaxed"><h5 className="font-semibold">Steps</h5><AiProposalStepSequence sequence={buildAiStepSequence(viewed, sharedSteps)} /></div>
           <div className="flex justify-end border-t border-slate-200 pt-4 dark:border-slate-700"><button type="button" data-mipqa="ai-detail-add-button" disabled={insertion.isPending || addedIds.includes(viewed.tempId)} onClick={() => add([viewed.tempId])} className="rounded-lg border border-cyan-600 px-5 py-2 text-sm font-medium text-cyan-800 hover:bg-cyan-50 disabled:opacity-50 dark:text-cyan-300 dark:hover:bg-cyan-950">{addedIds.includes(viewed.tempId) ? 'Added' : 'Add Test Case'}</button></div>
         </aside>}
       </div>

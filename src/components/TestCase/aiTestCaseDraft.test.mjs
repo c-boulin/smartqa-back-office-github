@@ -11,7 +11,7 @@ async function load(path, name) {
   writeFileSync(output, ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText.replace("'./aiTestProposal'", "'./proposal.mjs'"));
   return import(output.href);
 }
-const { validateAiFiles, validateAiDraft, buildAiDraftText, aiPriorityLabel, pluralize, stepsAndResultsLabel, AI_DEVICES, MAX_AI_FILE_BYTES } = await load('./aiTestCaseDraft.ts', 'draft.mjs');
+const { validateAiFiles, validateAiDraft, buildAiDraftText, aiPriorityLabel, pluralize, stepsAndResultsLabel, buildAiStepSequence, AI_DEVICES, MAX_AI_FILE_BYTES } = await load('./aiTestCaseDraft.ts', 'draft.mjs');
 const { aiProposalSchema, aiCommitBody, selectAiProposal } = await load('../../services/aiTestProposal.ts', 'proposal.mjs');
 const { createAiTestGenerationApi, adaptAiSession, isAiTerminal } = await load('../../services/aiTestGenerationApi.ts', 'api.mjs');
 
@@ -118,6 +118,20 @@ test('pluralizes counts and step labels', () => {
   assert.equal(stepsAndResultsLabel(1), '1 step and result');
   assert.equal(stepsAndResultsLabel(5), '5 steps and results');
   assert.equal(stepsAndResultsLabel(0), '0 steps and results');
+});
+
+test('builds the ordered step sequence with shared steps resolved', () => {
+  const sharedSteps = [{ tempId: 'ss1', title: 'App/Website Launch', steps: [{ order: 1, step: 'Open app', result: 'App open' }, { step: 'Accept cookies', result: null }] }];
+  const testCase = {
+    stepResults: [{ order: 4, step: 'Four', result: 'R4' }, { order: 1, step: 'One', result: 'R1' }, { order: 3, step: 'Three' }],
+    sharedStepRefs: [{ sharedStepTempId: 'ss1', order: 2 }, { sharedStepTempId: 'missing', order: 5 }],
+  };
+  const sequence = buildAiStepSequence(testCase, sharedSteps);
+  assert.deepEqual(sequence.map(item => item.kind === 'step' ? item.step : item.title), ['One', 'App/Website Launch', 'Three', 'Four']);
+  assert.deepEqual(sequence[1], { kind: 'shared', order: 2, title: 'App/Website Launch', steps: [{ step: 'Open app', result: 'App open' }, { step: 'Accept cookies', result: null }] });
+  const unordered = buildAiStepSequence({ stepResults: [{ step: 'A' }, { order: 2, step: 'B' }, { step: 'C' }, { order: 1, step: 'D' }] }, []);
+  assert.deepEqual(unordered.map(item => item.step), ['D', 'B', 'A', 'C']);
+  assert.deepEqual(buildAiStepSequence({ stepResults: [], sharedStepRefs: [{ sharedStepTempId: 'missing' }] }, sharedSteps), []);
 });
 
 test('proposals expose shared steps and references, defaulting to none', () => {

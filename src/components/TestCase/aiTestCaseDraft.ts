@@ -49,3 +49,21 @@ export function pluralize(count: number, singular: string, plural = `${singular}
 export function stepsAndResultsLabel(count: number): string {
   return pluralize(count, 'step and result', 'steps and results');
 }
+
+interface AiStepInput { order?: number; step: string; result?: string | null }
+interface AiSharedStepInput { tempId: string; title: string; steps: AiStepInput[] }
+interface AiTestCaseStepsInput { stepResults: AiStepInput[]; sharedStepRefs?: { sharedStepTempId: string; order?: number }[] }
+
+export type AiStepSequenceItem =
+  | { kind: 'step'; order?: number; step: string; result?: string | null }
+  | { kind: 'shared'; order?: number; title: string; steps: { step: string; result?: string | null }[] };
+
+export function buildAiStepSequence(testCase: AiTestCaseStepsInput, sharedSteps: AiSharedStepInput[]): AiStepSequenceItem[] {
+  const items: AiStepSequenceItem[] = testCase.stepResults.map(({ order, step, result }) => ({ kind: 'step', order, step, result }));
+  for (const ref of testCase.sharedStepRefs ?? []) {
+    const shared = sharedSteps.find(item => item.tempId === ref.sharedStepTempId);
+    if (shared) items.push({ kind: 'shared', order: ref.order, title: shared.title, steps: shared.steps.map(({ step, result }) => ({ step, result })) });
+  }
+  const ordered = items.filter(item => item.order !== undefined).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  return [...ordered, ...items.filter(item => item.order === undefined)];
+}
