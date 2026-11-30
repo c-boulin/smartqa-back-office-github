@@ -1,3 +1,9 @@
+## [1.31.0](https://github.com/digitalvirgo/smartqa-front-app/compare/1.30.2...1.31.0) (2026-11-30)
+
+### Features
+
+* add discover agent ([9cbf350](https://github.com/digitalvirgo/smartqa-front-app/commit/9cbf35036d0124af41f17893436b5452184fb4d5))
+
 ## [1.30.0](https://github.com/digitalvirgo/smartqa-front-app/compare/1.29.3...1.30.0) (2026-10-19)
 
 ### Features
