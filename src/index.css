@@ -198,6 +198,37 @@
   background-color: rgb(148 163 184 / 0.5);
 }
 
+/* Scroll without a visible scrollbar */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Thin themed scrollbars for every scrollable descendant (same look as the sidebar) */
+.themed-scrollbars * {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(100 116 139 / 0.4) transparent;
+}
+.themed-scrollbars *::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+.themed-scrollbars *::-webkit-scrollbar-track {
+  background: transparent;
+}
+.themed-scrollbars *::-webkit-scrollbar-thumb {
+  background-color: rgb(100 116 139 / 0.35);
+  border-radius: 4px;
+}
+.dark .themed-scrollbars * {
+  scrollbar-color: rgb(148 163 184 / 0.25) transparent;
+}
+.dark .themed-scrollbars *::-webkit-scrollbar-thumb {
+  background-color: rgb(148 163 184 / 0.25);
+}
+
 /* react-datepicker (Overview → Start time → Custom range): dark popover */
 .dark .react-datepicker {
   background-color: rgb(30 41 59);

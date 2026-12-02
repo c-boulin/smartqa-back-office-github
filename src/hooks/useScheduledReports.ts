@@ -40,11 +40,11 @@ export const useScheduledReports = (projectId?: string) => {
     }
   }, []);
 
-  const updateScheduledReport = useCallback(async (id: string, data: Partial<ScheduledReport>) => {
+  const updateScheduledReport = useCallback(async (id: string, attributes: Record<string, unknown>) => {
     try {
       setLoading(true);
       setError(null);
-      const updatedReport = await scheduledReportsApiService.updateScheduledReport(id, data);
+      const updatedReport = await scheduledReportsApiService.updateScheduledReport(id, attributes);
       setScheduledReports(prev =>
         prev.map(report => (report.id === id ? updatedReport : report))
       );

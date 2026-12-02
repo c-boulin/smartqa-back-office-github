@@ -1,6 +1,6 @@
 import { apiService } from './api';
 
-export type ReportFormat = 'pdf' | 'csv';
+export type ReportFormat = 'pdf' | 'xlsx';
 
 interface EmailAttachment {
   name: string;
@@ -34,11 +34,13 @@ class ReportEmailService {
   }
 
   getMimeType(format: ReportFormat): string {
-    return format === 'pdf' ? 'application/pdf' : 'text/csv';
+    return format === 'pdf'
+      ? 'application/pdf'
+      : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   }
 
   getFileExtension(format: ReportFormat): string {
-    return format === 'pdf' ? '.pdf' : '.csv';
+    return format === 'pdf' ? '.pdf' : '.xlsx';
   }
 
   generateReportFileName(reportTitle: string, format: ReportFormat): string {
@@ -68,7 +70,7 @@ class ReportEmailService {
 
       const payload: EmailReportPayload = {
         recipients,
-        subject: 'Test Report from SmartQA',
+        subject: projectName ? `Test Report from SmartQA - ${projectName}` : 'Test Report from SmartQA',
         reportType,
         attachments: [
           {
