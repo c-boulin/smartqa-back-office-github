@@ -34,7 +34,8 @@ export const OVERVIEW_CATEGORIES: OverviewCategoryMeta[] = [
   // The API matches gitlab_project_name exactly, so both known spellings are sent.
   { id: 'games', label: 'Games Hub', repoNames: ['QATEgamestest', 'qategamestest'], enabled: true },
   { id: 'landing', label: 'Landing Page', repoNames: [], enabled: false },
-  { id: 'ai-agent', label: 'AI Agent', repoNames: [], enabled: false },
+  // The API matches gitlab_project_name by trailing slug (case-insensitive); both spellings are listed like Games.
+  { id: 'ai-agent', label: 'AI Agent', repoNames: ['QATEAiMcp', 'qateaimcp'], enabled: true },
 ];
 
 export function findOverviewCategory(id: string | null): OverviewCategoryMeta | null {
