@@ -21,19 +21,33 @@ const TEMP_BOLT_OVERVIEW_PROJECT_TITLES = [
   'Bravigo',
   'WinInfinity',
   'Condorito',
+  // Prod uses the same display title for each market (country on the project row).
+  'Busuu',
   'Busuu ES',
   'Busuu AZ',
   'Busuu GE',
   'Busuu KW',
   'Blacknut',
   'Youscribe',
+  'YouScribe',
 ];
 
 const normalizeTitle = (title: string) => title.trim().toLowerCase();
 const BOLT_TITLES = new Set(TEMP_BOLT_OVERVIEW_PROJECT_TITLES.map(normalizeTitle));
 
-/** Matches Busuu market projects (title variants: `Busuu ES`, `Busuu - ES`, etc.). */
-const BOLT_BUSUU_TITLE = /^busuu[\s\-–—]*(es|az|ge|kw)$/;
+/** Matches Busuu market projects (title variants: `Busuu`, `Busuu ES`, `Busuu - ES`, etc.). */
+const BOLT_BUSUU_TITLE = /^busuu(?:[\s\-–—]*(es|az|ge|kw))?$/;
+
+/** Bolt DV Content suites on QATESmartbuilder (title alone is not always distinctive). */
+const TEMP_BOLT_OVERVIEW_TEST_SUITE_NAMES = [
+  'TBusuuSuite.robot',
+  'TBlacknutSuite.robot',
+  'TYouscribeSuite.robot',
+];
+
+const BOLT_TEST_SUITE_NAMES = new Set(
+  TEMP_BOLT_OVERVIEW_TEST_SUITE_NAMES.map(name => name.trim().toLowerCase()),
+);
 
 export function isTempBoltProjectTitle(title: unknown): boolean {
   if (typeof title !== 'string') {
@@ -42,6 +56,21 @@ export function isTempBoltProjectTitle(title: unknown): boolean {
   const normalized = normalizeTitle(title);
 
   return BOLT_TITLES.has(normalized) || BOLT_BUSUU_TITLE.test(normalized);
+}
+
+export function isTempBoltOverviewProject(
+  attributes: { title?: unknown; testSuiteName?: unknown } | undefined,
+): boolean {
+  if (attributes === undefined) {
+    return false;
+  }
+  if (isTempBoltProjectTitle(attributes.title)) {
+    return true;
+  }
+  if (typeof attributes.testSuiteName !== 'string') {
+    return false;
+  }
+  return BOLT_TEST_SUITE_NAMES.has(attributes.testSuiteName.trim().toLowerCase());
 }
 
 export const OVERVIEW_CATEGORIES: OverviewCategoryMeta[] = [

@@ -8,7 +8,7 @@ import {
   type OverviewLaunchesProjectOption,
 } from '../services/overviewWidgetsApi';
 import {
-  isTempBoltProjectTitle,
+  isTempBoltOverviewProject,
   TEMP_SB_OVERVIEW_REPO_NAME,
   type OverviewProjectScope,
 } from '../constants/overviewCategories';
@@ -58,7 +58,7 @@ function partitionProjects(projects: ApiProject[]): ScopePartition {
   for (const p of projects) {
     const id = Number(p.attributes?.id);
     if (!Number.isFinite(id) || id <= 0) continue;
-    (isTempBoltProjectTitle(p.attributes?.title) ? bolt : sb).set(id, p);
+    (isTempBoltOverviewProject(p.attributes) ? bolt : sb).set(id, p);
   }
   const build = (byId: Map<number, ApiProject>) => ({
     projectIds: [...byId.keys()].sort((a, b) => a - b),
