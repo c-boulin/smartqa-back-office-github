@@ -17,13 +17,31 @@ export const TEMP_SB_OVERVIEW_REPO_NAME = 'QATESmartbuilder';
  * TEMP(bolt-overview) — Bolt projects are identified by title, never by id: ids differ per environment.
  * TODO(remove): replace with real Bolt gitlab repoNames when the QATE Bolt repo exists
  */
-const TEMP_BOLT_OVERVIEW_PROJECT_TITLES = ['Bravigo', 'WinInfinity', 'Condorito'];
+const TEMP_BOLT_OVERVIEW_PROJECT_TITLES = [
+  'Bravigo',
+  'WinInfinity',
+  'Condorito',
+  'Busuu ES',
+  'Busuu AZ',
+  'Busuu GE',
+  'Busuu KW',
+  'Blacknut',
+  'Youscribe',
+];
 
 const normalizeTitle = (title: string) => title.trim().toLowerCase();
 const BOLT_TITLES = new Set(TEMP_BOLT_OVERVIEW_PROJECT_TITLES.map(normalizeTitle));
 
+/** Matches Busuu market projects (title variants: `Busuu ES`, `Busuu - ES`, etc.). */
+const BOLT_BUSUU_TITLE = /^busuu[\s\-–—]*(es|az|ge|kw)$/;
+
 export function isTempBoltProjectTitle(title: unknown): boolean {
-  return typeof title === 'string' && BOLT_TITLES.has(normalizeTitle(title));
+  if (typeof title !== 'string') {
+    return false;
+  }
+  const normalized = normalizeTitle(title);
+
+  return BOLT_TITLES.has(normalized) || BOLT_BUSUU_TITLE.test(normalized);
 }
 
 export const OVERVIEW_CATEGORIES: OverviewCategoryMeta[] = [

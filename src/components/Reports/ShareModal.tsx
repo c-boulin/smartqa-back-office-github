@@ -5,7 +5,7 @@ import Button from '../UI/Button';
 import MultiSelectDropdown from '../UI/MultiSelectDropdown';
 import { useUsers } from '../../context/UsersContext';
 
-type ReportFormat = 'pdf' | 'csv';
+type ReportFormat = 'pdf' | 'xlsx';
 
 interface ShareModalProps {
   isOpen: boolean;
@@ -137,16 +137,16 @@ const ShareModal: React.FC<ShareModalProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setSelectedFormat('csv')}
+                onClick={() => setSelectedFormat('xlsx')}
                 disabled={isSubmitting}
                 className={`flex items-center justify-center px-4 py-3 rounded-lg border-2 transition-all ${
-                  selectedFormat === 'csv'
+                  selectedFormat === 'xlsx'
                     ? 'border-cyan-500 bg-cyan-500/10 text-cyan-400'
                     : 'border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-gray-300 hover:border-slate-500'
                 } ${isSubmitting ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
               >
                 <Download className="w-5 h-5 mr-2" />
-                <span className="font-medium">CSV</span>
+                <span className="font-medium">XLSX</span>
               </button>
             </div>
           </div>

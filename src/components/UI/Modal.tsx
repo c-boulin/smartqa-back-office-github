@@ -7,6 +7,7 @@ interface ModalProps {
   title: string;
   children: React.ReactNode;
   size?: 'sm' | 'md' | 'lg' | 'xl' | 'full' | 'custom';
+  contentClassName?: string;
 }
 
 const Modal: React.FC<ModalProps> = ({ 
@@ -14,7 +15,8 @@ const Modal: React.FC<ModalProps> = ({
   onClose, 
   title, 
   children, 
-  size = 'md' 
+  size = 'md',
+  contentClassName = '',
 }) => {
   if (!isOpen) return null;
 
@@ -47,7 +49,7 @@ const Modal: React.FC<ModalProps> = ({
             </div>
           )}
 
-          <div className="text-slate-700 dark:text-gray-300 overflow-y-auto flex-1 px-1">
+          <div className={`text-slate-700 dark:text-gray-300 overflow-y-auto flex-1 px-1 ${contentClassName}`}>
             {children}
           </div>
         </div>

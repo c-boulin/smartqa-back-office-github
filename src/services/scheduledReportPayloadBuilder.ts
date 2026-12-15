@@ -1,227 +1,223 @@
+import {
+  DATE_RANGE_TO_API,
+  REPORT_FORMAT_TO_API,
+  REPORT_TEMPLATE_IDS,
+  REPORT_TEMPLATE_LABELS,
+  dateRangeFromApi,
+  parseIdList,
+  templateKeyForScope,
+  toIdStrings,
+  type DateRangeOption,
+  type ExecutionResultsFilter,
+  type ReportFileFormat,
+  type ReportScope,
+  type ReportTemplateKey,
+  type TestRunLifecycle,
+} from './reportFilterMapping.ts';
 
-// Helper function to convert local time to UTC
-const convertTimeToUTC = (timeString: string, timezone: string = 'UTC'): string => {
+export type ReportFrequency = 'daily' | 'weekly';
+
+/** Values of the Generate Report form (download customization + scheduling). */
+export interface ReportConfigValues {
+  projectId: string;
+  scope: ReportScope;
+  testRunIds: string[];
+  lifecycle: TestRunLifecycle;
+  results: ExecutionResultsFilter;
+  dateRange: DateRangeOption;
+  customFrom: string;
+  customTo: string;
+  priorityIds: string[];
+  assigneeIds: string[];
+  folderIds: string[];
+  format: ReportFileFormat;
+  title: string;
+  description: string;
+  frequency: ReportFrequency;
+  dayOfWeek: string;
+  time: string;
+  timezone: string;
+  recipientEmails: string[];
+}
+
+/** Subset of a stored scheduled report needed to prefill the form. */
+export interface StoredReportConfig {
+  title: string;
+  description?: string;
+  projectId: string;
+  reportTemplate: ReportTemplateKey;
+  reportFormat: ReportFileFormat;
+  testRunCreationDate?: number | null;
+  specificTestRunIds?: string[];
+  testRunFilters?: { report_scope?: string; test_run_lifecycle?: string; execution_results?: string };
+  testCaseFilters?: { priority?: number[]; user?: number[]; folder?: number[] };
+  dateFilters?: { test_run_created_at?: { from?: string; to?: string } } | null;
+  frequency: ReportFrequency;
+  dayToSend?: string;
+  scheduleTime: string;
+  recipients: string[];
+}
+
+const DAY_OF_WEEK_TO_API: Record<string, number> = {
+  monday: 1,
+  tuesday: 2,
+  wednesday: 3,
+  thursday: 4,
+  friday: 5,
+  saturday: 6,
+  sunday: 7,
+};
+
+const FREQUENCY_TO_API: Record<ReportFrequency, number> = { daily: 1, weekly: 2 };
+
+export const DEFAULT_SCHEDULE_TIME = '05:00';
+
+export function convertTimeToUTC(timeString: string, timezone = 'UTC'): string {
   if (!timeString) return '00:00';
-
-  // If timezone is already UTC, return as is
   if (timezone === 'UTC') return timeString;
 
-  // Parse the time string (format: HH:MM)
   const [hours, minutes] = timeString.split(':').map(Number);
-
-  // Create a date object with current date and the specified time
   const date = new Date();
   date.setHours(hours, minutes, 0, 0);
 
-  // Get UTC hours and minutes
-  const utcHours = date.getUTCHours();
-  const utcMinutes = date.getUTCMinutes();
+  return `${String(date.getUTCHours()).padStart(2, '0')}:${String(date.getUTCMinutes()).padStart(2, '0')}`;
+}
 
-  // Format back to HH:MM
-  return `${String(utcHours).padStart(2, '0')}:${String(utcMinutes).padStart(2, '0')}`;
-};
+export function formatDefaultTitle(template: ReportTemplateKey, today = new Date()): string {
+  const day = String(today.getDate()).padStart(2, '0');
+  const month = String(today.getMonth() + 1).padStart(2, '0');
+  return `${REPORT_TEMPLATE_LABELS[template]} ${day}/${month}/${today.getFullYear()}`;
+}
 
-// Helper function to calculate date range
-const calculateDateRange = (range: string): { from: string; to: string } | null => {
-  if (!range) return null;
+/** Defaults of the form; `preset` matches the template cards of the Reports page. */
+export function createDefaultReportConfig(projectId: string, preset: ReportTemplateKey = 'qa_consolidated'): ReportConfigValues {
+  const isSingle = preset === 'single_test_run';
+  return {
+    projectId,
+    scope: isSingle ? 'current_test_run' : 'filtered_test_runs',
+    testRunIds: [],
+    lifecycle: 'both',
+    results: 'all',
+    dateRange: 'last_30_days',
+    customFrom: '',
+    customTo: '',
+    priorityIds: [],
+    assigneeIds: [],
+    folderIds: [],
+    format: 'pdf',
+    title: formatDefaultTitle(preset),
+    description: '',
+    frequency: 'weekly',
+    dayOfWeek: 'monday',
+    time: DEFAULT_SCHEDULE_TIME,
+    timezone: 'UTC',
+    recipientEmails: [],
+  };
+}
 
-  const today = new Date();
-  const to = today.toISOString().split('T')[0]; // Format: YYYY-MM-DD
-
-  let from: Date;
-  switch (range) {
-    case 'last_24_hours':
-      from = new Date(today);
-      from.setDate(today.getDate() - 1);
-      break;
-    case 'last_7_days':
-      from = new Date(today);
-      from.setDate(today.getDate() - 7);
-      break;
-    case 'last_30_days':
-      from = new Date(today);
-      from.setDate(today.getDate() - 30);
-      break;
-    case 'last_90_days':
-      from = new Date(today);
-      from.setDate(today.getDate() - 90);
-      break;
-    default:
-      return null;
+function resolveScope(stored: StoredReportConfig): ReportScope {
+  const scope = stored.testRunFilters?.report_scope;
+  if (scope === 'current_test_run' || scope === 'selected_test_runs' || scope === 'filtered_test_runs') {
+    return scope;
   }
+  if (!stored.specificTestRunIds?.length) return 'filtered_test_runs';
+  return stored.reportTemplate === 'single_test_run' ? 'current_test_run' : 'selected_test_runs';
+}
+
+export function reportConfigFromStored(stored: StoredReportConfig): ReportConfigValues {
+  const defaults = createDefaultReportConfig(stored.projectId, stored.reportTemplate);
+  const customRange = stored.dateFilters?.test_run_created_at;
 
   return {
-    from: from.toISOString().split('T')[0],
-    to
-  };
-};
-
-// Mapping constants to match API expectations
-const REPORT_TEMPLATE_MAP: Record<string, number> = {
-  'Test Run Summary': 1,
-  'Test Run Detailed Report': 2,
-};
-
-const TEST_RUN_CREATION_DATE_MAP: Record<string, number> = {
-  'Last 24 hours': 1,
-  'Last 48 hours': 1, // Map to last_24_hours
-  'Last 7 days': 2,
-  'Last 30 days': 3,
-};
-
-const FREQUENCY_MAP: Record<string, number> = {
-  'daily': 1,
-  'weekly': 2,
-};
-
-const DAY_OF_WEEK_MAP: Record<string, number> = {
-  'monday': 1,
-  'tuesday': 2,
-  'wednesday': 3,
-  'thursday': 4,
-  'friday': 5,
-  'saturday': 6,
-  'sunday': 7,
-};
-
-const REPORT_FORMAT_MAP: Record<string, number> = {
-  'pdf': 1,
-  'csv': 2,
-};
-
-interface FormData {
-  project: string;
-  reportType: string;
-  title: string;
-  description?: string;
-  testRunSelection: 'creation_time' | 'specific_test_run';
-  includeTestRuns: string;
-  specificTestRunIds?: string[];
-  scheduleReports: boolean;
-  frequency: 'daily' | 'weekly';
-  dayOfWeek?: string;
-  time: string;
-  timezone: string;
-  format?: 'pdf' | 'csv';
-  recipients: string[];
-  filters: {
-    statusOfTestCase: string[];
-    testCaseType: string[];
-    testCasePriority: string[];
-    testCaseAssignee: string[];
-    testCaseTags: string[];
-    automationStatus: string[];
-    createdDateRange: string;
-    lastUpdatedDateRange: string;
+    ...defaults,
+    scope: resolveScope(stored),
+    testRunIds: stored.specificTestRunIds ?? [],
+    lifecycle: (stored.testRunFilters?.test_run_lifecycle as TestRunLifecycle | undefined) ?? 'both',
+    results: (stored.testRunFilters?.execution_results as ExecutionResultsFilter | undefined) ?? 'all',
+    dateRange: dateRangeFromApi(stored.testRunCreationDate) ?? defaults.dateRange,
+    customFrom: customRange?.from ?? '',
+    customTo: customRange?.to ?? '',
+    priorityIds: toIdStrings(stored.testCaseFilters?.priority),
+    assigneeIds: toIdStrings(stored.testCaseFilters?.user),
+    folderIds: toIdStrings(stored.testCaseFilters?.folder),
+    format: stored.reportFormat,
+    title: stored.title,
+    description: stored.description ?? '',
+    frequency: stored.frequency,
+    dayOfWeek: stored.dayToSend ?? defaults.dayOfWeek,
+    time: stored.scheduleTime || DEFAULT_SCHEDULE_TIME,
+    recipientEmails: stored.recipients,
   };
 }
 
-interface User {
-  id: number;
-  name: string;
-  email: string;
+/** Returns a user-facing error, or null when the form can be submitted. */
+export function validateReportConfig(values: ReportConfigValues): string | null {
+  if (!values.projectId) return 'Please select a project';
+  if (!values.title.trim()) return 'Please enter a title';
+  if (values.scope === 'current_test_run' && values.testRunIds.length !== 1) return 'Please select one test run';
+  if (values.scope === 'selected_test_runs' && values.testRunIds.length === 0) return 'Please select at least one test run';
+  if (values.scope === 'filtered_test_runs' && values.dateRange === 'custom' && (!values.customFrom || !values.customTo)) {
+    return 'Please select a custom date range';
+  }
+  if (values.recipientEmails.length === 0) return 'Please add at least one recipient';
+  return null;
 }
 
-export const buildScheduledReportPayload = (formData: FormData, users: User[], currentUserId: number) => {
-  // Build test case filters
-  const testCaseFilters: Record<string, string[]> = {};
+function buildTestCaseFilters(values: ReportConfigValues): Record<string, number[]> {
+  const filters: Record<string, number[]> = {};
+  if (values.priorityIds.length) filters.priority = parseIdList(values.priorityIds);
+  if (values.assigneeIds.length) filters.user = parseIdList(values.assigneeIds);
+  if (values.folderIds.length) filters.folder = parseIdList(values.folderIds);
+  return filters;
+}
 
-  if (formData.filters.statusOfTestCase.length > 0) {
-    testCaseFilters.execution_result = formData.filters.statusOfTestCase.map(id => parseInt(id));
-  }
+/** Report content attributes (scope, filters, format) of a scheduled report. */
+export function buildReportSelectionAttributes(values: ReportConfigValues): Record<string, unknown> {
+  const isFiltered = values.scope === 'filtered_test_runs';
+  const isCustom = isFiltered && values.dateRange === 'custom';
+  const testRunIds = values.scope === 'current_test_run' ? values.testRunIds.slice(0, 1) : values.testRunIds;
 
-  if (formData.filters.testCaseType.length > 0) {
-    testCaseFilters.type = formData.filters.testCaseType.map(id => parseInt(id));
-  }
+  return {
+    reportTemplate: REPORT_TEMPLATE_IDS[templateKeyForScope(values.scope)],
+    reportFormat: REPORT_FORMAT_TO_API[values.format],
+    testRunFilters: {
+      report_scope: values.scope,
+      test_run_lifecycle: values.lifecycle,
+      execution_results: values.results,
+    },
+    testRunCreationDate: isFiltered ? DATE_RANGE_TO_API[values.dateRange] : null,
+    specificTestRunIds: isFiltered ? [] : parseIdList(testRunIds),
+    dateFilters: isCustom ? { test_run_created_at: { from: values.customFrom, to: values.customTo } } : null,
+    testCaseFilters: buildTestCaseFilters(values),
+  };
+}
 
-  if (formData.filters.testCasePriority.length > 0) {
-    testCaseFilters.priority = formData.filters.testCasePriority.map(id => parseInt(id));
-  }
+/** Scheduling and sharing attributes of a scheduled report. */
+export function buildScheduleAttributes(values: ReportConfigValues): Record<string, unknown> {
+  return {
+    title: values.title.trim(),
+    description: values.description,
+    scheduleFrequency: FREQUENCY_TO_API[values.frequency],
+    dayToSend: values.frequency === 'weekly' ? DAY_OF_WEEK_TO_API[values.dayOfWeek] ?? 1 : null,
+    scheduleTime: convertTimeToUTC(values.time, values.timezone),
+    recipients: values.recipientEmails,
+  };
+}
 
-  if (formData.filters.testCaseAssignee.length > 0) {
-    testCaseFilters.user = formData.filters.testCaseAssignee.map(id => parseInt(id));
-  }
+export function buildScheduledReportAttributes(values: ReportConfigValues): Record<string, unknown> {
+  return { ...buildScheduleAttributes(values), ...buildReportSelectionAttributes(values) };
+}
 
-  if (formData.filters.testCaseTags.length > 0) {
-    testCaseFilters.tags = formData.filters.testCaseTags.map(id => parseInt(id));
-  }
-
-  if (formData.filters.automationStatus.length > 0) {
-    testCaseFilters.automation = formData.filters.automationStatus.map(id => parseInt(id));
-  }
-
-  // Convert recipient IDs to emails
-  const recipientEmails = formData.recipients
-    .map(recipientId => {
-      const user = users.find(u => u.id.toString() === recipientId);
-      return user?.email;
-    })
-    .filter(email => email !== undefined) as string[];
-
-  // Build the payload
-  const payload: Record<string, unknown> = {
+/** JSON:API body of `POST /scheduled_reports`. */
+export function buildScheduledReportPayload(values: ReportConfigValues, currentUserId: number | string) {
+  return {
     data: {
       type: 'ScheduledReport',
-      attributes: {
-        title: formData.title,
-        description: formData.description || '',
-        reportTemplate: REPORT_TEMPLATE_MAP[formData.reportType] || 1,
-        scheduleFrequency: FREQUENCY_MAP[formData.frequency] || 1,
-        scheduleTime: convertTimeToUTC(formData.time, formData.timezone),
-        reportFormat: REPORT_FORMAT_MAP[formData.format || 'pdf'] || 1,
-        recipients: recipientEmails,
-        isActive: true,
-      },
+      attributes: { ...buildScheduledReportAttributes(values), isActive: true },
       relationships: {
-        project: {
-          data: {
-            type: 'Project',
-            id: `/api/projects/${formData.project}`,
-          },
-        },
-        creator: {
-          data: {
-            type: 'User',
-            id: `/api/users/${currentUserId}`,
-          },
-        },
+        project: { data: { type: 'Project', id: `/api/projects/${values.projectId}` } },
+        creator: { data: { type: 'User', id: `/api/users/${currentUserId}` } },
       },
     },
   };
-
-  // Add day to send if weekly
-  if (formData.frequency === 'weekly' && formData.dayOfWeek) {
-    payload.data.attributes.dayToSend = DAY_OF_WEEK_MAP[formData.dayOfWeek] || 1;
-
-  } else {
-    // Not weekly frequency
-  }
-
-  // Add test run selection
-  if (formData.testRunSelection === 'creation_time') {
-    payload.data.attributes.test_run_creation_date = TEST_RUN_CREATION_DATE_MAP[formData.includeTestRuns] || 1;
-  } else if (formData.testRunSelection === 'specific_test_run' && formData.specificTestRunIds) {
-    payload.data.attributes.specificTestRunIds = formData.specificTestRunIds;
-  }
-
-  // Always add test case filters, even if empty
-  payload.data.attributes.testCaseFilters = testCaseFilters;
-
-  // Build date filters separately
-  const dateFilters: Record<string, { start_date: string; end_date: string }> = {};
-
-  const createdDateRange = calculateDateRange(formData.filters.createdDateRange);
-  if (createdDateRange) {
-    dateFilters.created_at = createdDateRange;
-  }
-
-  const updatedDateRange = calculateDateRange(formData.filters.lastUpdatedDateRange);
-  if (updatedDateRange) {
-    dateFilters.updated_at = updatedDateRange;
-  }
-
-  // Always add date filters, even if empty
-  payload.data.attributes.dateFilters = dateFilters;
-
-  return payload;
-};
+}
