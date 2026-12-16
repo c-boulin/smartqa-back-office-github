@@ -1,3 +1,9 @@
+## [1.32.0](https://github.com/digitalvirgo/smartqa-front-app/compare/1.31.0...1.32.0) (2026-12-16)
+
+### Features
+
+* **overview:** enhance Bolt project and test suite filtering ([#24](https://github.com/digitalvirgo/smartqa-front-app/issues/24)) ([4a28ece](https://github.com/digitalvirgo/smartqa-front-app/commit/4a28ece69e8d40b531d3ee45224fd0c9f694c62f))
+
 ## [1.31.0](https://github.com/digitalvirgo/smartqa-front-app/compare/1.30.2...1.31.0) (2026-11-30)
 
 ### Features
