@@ -77,6 +77,13 @@ export function useAiExecuteRun(projectId: string | undefined) {
       submission.reset();
       submission.mutate(input);
     },
+    reset() {
+      if (isRunning) return;
+      if (current) void client.cancelQueries({ queryKey });
+      setTracking(null);
+      setTimedOut(false);
+      submission.reset();
+    },
     retryPoll() {
       if (!current || terminal || isRunning) return;
       setTimedOut(false);

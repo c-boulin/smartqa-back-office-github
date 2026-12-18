@@ -3,7 +3,7 @@ import type { ReportFileFormat } from './reportFilterMapping';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL as string;
 
-function parseFilenameFromDisposition(header: string | null): string | null {
+export function parseFilenameFromDisposition(header: string | null): string | null {
   if (!header) return null;
   const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(header);
   if (utf8?.[1]) {
@@ -25,7 +25,7 @@ async function readErrorMessage(response: Response): Promise<string> {
   return `Report download failed: ${response.status}`;
 }
 
-async function authenticatedBinaryRequest(endpoint: string): Promise<Response> {
+export async function authenticatedBinaryRequest(endpoint: string): Promise<Response> {
   const token = localStorage.getItem('auth_token');
   if (!token?.trim()) {
     throw new Error('No authentication token found');

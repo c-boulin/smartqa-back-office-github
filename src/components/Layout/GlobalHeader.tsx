@@ -63,9 +63,9 @@ const GlobalHeader: React.FC = () => {
     { path: '/overview',       icon: LayoutGrid, label: 'Overview',      permissions: [] },
     { path: '/projects',       icon: FolderOpen, label: 'Projects',      permissions: [] },
     { path: '/templates',      icon: FileText,   label: 'Templates',     permissions: [PERMISSIONS.TEST_PLAN.READ] },
+    { path: '/ai-execute',     icon: Bot,        label: 'AI Runner',     permissions: [] },
     { path: '/settings',       icon: Settings,   label: 'Settings',      permissions: [PERMISSIONS.ADMIN_PANEL.READ] },
     { path: '/documentation',  icon: BookOpen,   label: 'Documentation', permissions: [] },
-    { path: '/ai-execute', icon: Bot, label: 'AI Agent Execute', permissions: [] },
   ];
 
   const visibleNavItems = navItems.filter(
@@ -97,7 +97,7 @@ const GlobalHeader: React.FC = () => {
               <Link
                 key={item.path}
                 to={item.path}
-                title={item.path === '/ai-execute' ? 'Execute your test with AI' : undefined}
+                title={item.path === '/ai-execute' ? 'Run a browser test from a prompt' : undefined}
                 data-mipqa={item.path === '/ai-execute' ? 'ai-agent-execute-link' : undefined}
                 className={`relative flex items-center gap-2 px-4 h-14 text-sm font-medium transition-colors duration-150 ${
                   active
